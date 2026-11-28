@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
+    <title>Decks</title>
+    <link rel="stylesheet" href="https://cdn.simplecss.org/simple.min.css" />
+    <script type="module" src="../js/app.js"></script>
+  </head>
+
+  <body>
+    <header>
+      <nav>
+        <ul>
+          <li><a href="../index.html">Home</a></li>
+          <li><a href="javascript:void(0)" id="deck-import-button">Import</a></li>
+          <li><a href="javascript:void(0)" id="deck-export-button">Export</a></li>
+        </ul>
+      </nav>
+    </header>
+
+    <main>
+      <h2>Decks</h2>
+
+      <figure id="deck-table-container">
+        <table>
+          <thead>
+            <tr>
+              <th>Deck</th>
+              <th>Next</th>
+              <th>Schedule</th>
+            </tr>
+          </thead>
+          <tbody id="deck-table-body"></tbody>
+        </table>
+      </figure>
+    </main>
+
+    <template id="deck-row-template">
+      <tr>
+        <td><a data-cell-field="deck-name-cell"></a></td>
+        <td data-cell-field="next-study-cell"></td>
+        <td data-cell-field="time-limit-cell"></td>
+      </tr>
+    </template>
+
+    <div hidden>
+      <input type="file" id="deck-file-input" accept=".json" />
+    </div>
+
+    <a id="deck-export-link" hidden></a>
+  </body>
+</html>

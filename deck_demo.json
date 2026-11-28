@@ -1,0 +1,16 @@
+{
+  "stored_deck_list": [
+    {
+      "deck_title_name": "Deck Title Name",
+      "deck_deadline_time": null,
+      "deck_card_list": [
+        {
+          "card_question_text": "Card Question Text",
+          "card_answer_text": "Card Answer Text",
+          "card_interval_duration": null,
+          "next_study_time": null
+        }
+      ]
+    }
+  ]
+}
