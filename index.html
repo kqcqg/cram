@@ -4,24 +4,33 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
     <title>Cram</title>
-    <link rel="stylesheet" href="https://cdn.simplecss.org/simple.min.css" />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400..600&family=Public+Sans:wght@400..700&family=STIX+Two+Text:ital,wght@0,400..700;1,400..700&display=swap" />
+    <link rel="stylesheet" href="css/style.css" />
   </head>
 
   <body>
     <header>
       <nav>
+        <a href="index.html">Cram</a>
         <ul>
+          <li><a href="index.html" aria-current="page">Home</a></li>
           <li><a href="page/decks.html">Decks</a></li>
         </ul>
       </nav>
     </header>
 
     <main>
-      <h2>Cram</h2>
+      <article>
+        <h1>Deadline-paced flashcards</h1>
 
-      <p>Cram is a flashcard application with deck deadlines.</p>
-      <p>On Decks, you import a deck file, study ready cards, and export deck.json.</p>
-      <p>All decks stay in browser storage. Cram uses no accounts and sends no data.</p>
+        <p>Cram paces your spaced-repetition intervals so every card finishes before your deck deadline—or defaults to a 64-day cap when no deadline is set.</p>
+        <p>Create decks and cards directly in your browser, import or export <code>deck.json</code> backups anytime, and write math naturally with <code>$...$</code> and <code>$$...$$</code>.</p>
+        <p>All decks stay in browser storage. Cram uses no accounts and sends no data.</p>
+
+        <form action="page/decks.html">
+          <button type="submit">Open Decks</button>
+        </form>
+      </article>
     </main>
   </body>
 </html>

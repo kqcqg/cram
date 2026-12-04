@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
+    <title>Edit Deck</title>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400..600&family=Public+Sans:wght@400..700&family=STIX+Two+Text:ital,wght@0,400..700;1,400..700&display=swap" />
+    <link rel="stylesheet" href="../css/style.css" />
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@latest/dist/katex.min.css" />
+    <script src="https://cdn.jsdelivr.net/npm/katex@latest/dist/katex.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/katex@latest/dist/contrib/auto-render.min.js"></script>
+    <script type="module" src="../js/app.js"></script>
+  </head>
+
+  <body>
+    <header>
+      <nav>
+        <a href="../index.html">Cram</a>
+        <ul>
+          <li><a href="../index.html">Home</a></li>
+          <li><a href="decks.html">Decks</a></li>
+          <li id="deck-nav-study-item" hidden><a id="deck-nav-study-link">Study</a></li>
+        </ul>
+      </nav>
+    </header>
+
+    <main>
+      <div id="deck-header-row">
+        <div>
+          <h1 id="edit-deck-heading"></h1>
+          <p id="edit-deck-summary"></p>
+        </div>
+        <a id="deck-study-button" hidden>Study ready cards</a>
+      </div>
+
+      <aside id="deck-edit-status" role="status" data-state="idle">
+        <span id="deck-edit-status-text">Saved in browser storage.</span>
+        <button type="button" id="dismiss-edit-status-button" hidden>Dismiss</button>
+      </aside>
+
+      <details id="deck-settings-panel">
+        <summary>Deck settings</summary>
+        <form id="edit-deck-form">
+          <p>
+            <label for="edit-deck-title">Deck name</label>
+            <input type="text" id="edit-deck-title" required />
+          </p>
+          <p>
+            <label for="edit-deck-deadline">Deadline (optional)</label>
+            <input type="datetime-local" id="edit-deck-deadline" />
+          </p>
+          <p>
+            <button type="submit">Save settings</button>
+            <button type="button" id="clear-deadline-button">Clear deadline</button>
+            <button type="button" id="delete-this-deck-button">Delete deck</button>
+          </p>
+        </form>
+      </details>
+
+      <section id="card-form-section">
+        <h2 id="card-form-heading">Add card</h2>
+        <form id="card-form">
+          <p>
+            <label for="card-question-input">Question</label>
+            <textarea id="card-question-input" rows="3" required placeholder="Front of card (supports $...$ and $$...$$ math)"></textarea>
+          </p>
+          <p>
+            <label for="card-answer-input">Answer</label>
+            <textarea id="card-answer-input" rows="3" required placeholder="Back of card"></textarea>
+          </p>
+          <p>
+            <button type="submit" id="card-form-submit">Add card</button>
+            <button type="button" id="card-form-cancel" hidden>Cancel edit</button>
+          </p>
+        </form>
+      </section>
+
+      <section>
+        <h2>Cards</h2>
+        <p id="empty-cards-message" hidden>No cards in this deck yet. Add your first card above.</p>
+        <div id="deck-card-list"></div>
+      </section>
+    </main>
+
+    <template id="card-item-template">
+      <article>
+        <p><strong>Q:</strong> <span data-card-field="question"></span></p>
+        <p><strong>A:</strong> <span data-card-field="answer"></span></p>
+        <p><small data-card-field="schedule"></small></p>
+        <p>
+          <button type="button" data-card-field="edit-button">Edit</button>
+          <button type="button" data-card-field="delete-button">Delete</button>
+        </p>
+      </article>
+    </template>
+  </body>
+</html>

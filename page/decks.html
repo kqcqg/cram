@@ -4,45 +4,101 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
     <title>Decks</title>
-    <link rel="stylesheet" href="https://cdn.simplecss.org/simple.min.css" />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400..600&family=Public+Sans:wght@400..700&family=STIX+Two+Text:ital,wght@0,400..700;1,400..700&display=swap" />
+    <link rel="stylesheet" href="../css/style.css" />
     <script type="module" src="../js/app.js"></script>
   </head>
 
   <body>
     <header>
       <nav>
+        <a href="../index.html">Cram</a>
         <ul>
           <li><a href="../index.html">Home</a></li>
-          <li><a href="javascript:void(0)" id="deck-import-button">Import</a></li>
-          <li><a href="javascript:void(0)" id="deck-export-button">Export</a></li>
+          <li><a href="decks.html" aria-current="page">Decks</a></li>
+          <li><a href="#" id="deck-import-button">Import</a></li>
+          <li><a href="#" id="deck-export-button">Export</a></li>
         </ul>
       </nav>
     </header>
 
     <main>
-      <h2>Decks</h2>
+      <div id="decks-header-row">
+        <h1>Decks</h1>
+        <span id="decks-summary-text"></span>
+      </div>
 
-      <figure id="deck-table-container">
+      <aside id="deck-status-banner" role="status" data-state="idle">
+        <span id="deck-status-text">Saved in browser storage.</span>
+        <button type="button" id="dismiss-status-button" hidden>Dismiss</button>
+      </aside>
+
+      <section id="empty-decks-state" hidden>
+        <p>No decks yet. Create one below, load the demo deck, or import a JSON file.</p>
+        <p>
+          <button type="button" id="load-demo-button">Load demo deck</button>
+          <button type="button" id="empty-import-button">Import JSON</button>
+        </p>
+      </section>
+
+      <figure id="deck-table-container" hidden>
         <table>
           <thead>
             <tr>
               <th>Deck</th>
-              <th>Next</th>
-              <th>Schedule</th>
+              <th>Status</th>
+              <th>Deadline</th>
+              <th>Actions</th>
             </tr>
           </thead>
           <tbody id="deck-table-body"></tbody>
         </table>
       </figure>
+
+      <details id="create-deck-panel">
+        <summary>New deck</summary>
+        <form id="create-deck-form">
+          <p>
+            <label for="new-deck-name">Deck name</label>
+            <input type="text" id="new-deck-name" required placeholder="e.g. Organic Chemistry" />
+          </p>
+          <p>
+            <label for="new-deck-deadline">Deadline (optional)</label>
+            <input type="datetime-local" id="new-deck-deadline" />
+            <br />
+            <small>Cram paces review intervals to fit before this time. Leave blank for up to 64 days.</small>
+          </p>
+          <p>
+            <button type="submit">Create deck</button>
+          </p>
+        </form>
+      </details>
     </main>
 
     <template id="deck-row-template">
       <tr>
         <td><a data-cell-field="deck-name-cell"></a></td>
-        <td data-cell-field="next-study-cell"></td>
-        <td data-cell-field="time-limit-cell"></td>
+        <td data-label="Status" data-cell-field="next-study-cell"></td>
+        <td data-label="Deadline"><span data-cell-field="time-limit-cell"></span></td>
+        <td>
+          <div>
+            <a data-cell-field="study-link">Study</a>
+            <a data-cell-field="edit-link">Edit</a>
+            <button type="button" data-cell-field="delete-button">Delete</button>
+          </div>
+        </td>
       </tr>
     </template>
+
+    <dialog id="import-choice-dialog">
+      <h2>Import decks</h2>
+      <p id="import-choice-message"></p>
+      <p>
+        <button type="button" id="import-merge-button">Merge with existing</button>
+        <button type="button" id="import-replace-button">Replace all</button>
+        <button type="button" id="import-cancel-button">Cancel</button>
+      </p>
+    </dialog>
 
     <div hidden>
       <input type="file" id="deck-file-input" accept=".json" />

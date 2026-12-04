@@ -1,12 +1,24 @@
 {
   "stored_deck_list": [
     {
-      "deck_title_name": "Deck Title Name",
+      "deck_title_name": "Demo: Getting Started",
       "deck_deadline_time": null,
       "deck_card_list": [
         {
-          "card_question_text": "Card Question Text",
-          "card_answer_text": "Card Answer Text",
+          "card_question_text": "How does Cram schedule a card you Pass?",
+          "card_answer_text": "It doubles the review interval each time you Pass, capped by your deck deadline (or 64 days if no deadline is set).",
+          "card_interval_duration": null,
+          "next_study_time": null
+        },
+        {
+          "card_question_text": "What happens when you Fail a card?",
+          "card_answer_text": "Its interval resets and the card goes to the end of the current session so you review it again.",
+          "card_interval_duration": null,
+          "next_study_time": null
+        },
+        {
+          "card_question_text": "Does Cram render math like $e^{i\\pi} + 1 = ?$",
+          "card_answer_text": "Yes. Inline $...$ and display $$...$$ render with KaTeX: $$e^{i\\pi} + 1 = 0$$",
           "card_interval_duration": null,
           "next_study_time": null
         }

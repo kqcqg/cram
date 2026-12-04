@@ -4,7 +4,8 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
     <title>Study</title>
-    <link rel="stylesheet" href="https://cdn.simplecss.org/simple.min.css" />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400..600&family=Public+Sans:wght@400..700&family=STIX+Two+Text:ital,wght@0,400..700;1,400..700&display=swap" />
+    <link rel="stylesheet" href="../css/style.css" />
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@latest/dist/katex.min.css" />
     <script src="https://cdn.jsdelivr.net/npm/katex@latest/dist/katex.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/katex@latest/dist/contrib/auto-render.min.js"></script>
@@ -14,28 +15,47 @@
   <body>
     <header>
       <nav>
+        <a href="../index.html">Cram</a>
         <ul>
+          <li><a href="../index.html">Home</a></li>
           <li><a href="decks.html">Decks</a></li>
+          <li><a id="study-edit-deck-link">Edit deck</a></li>
         </ul>
       </nav>
     </header>
 
     <main>
-      <h2 id="active-deck-name"></h2>
+      <section id="study-card-section">
+        <h1 id="active-deck-name"></h1>
+        <p><small id="study-progress-text"></small></p>
 
-      <article>
-        <p id="card-question-text"></p>
-      </article>
+        <article id="study-question-card">
+          <p id="card-question-text"></p>
+        </article>
 
-      <details id="card-answer-panel">
-        <summary>Answer</summary>
-        <p id="card-answer-text"></p>
-      </details>
+        <details id="card-answer-panel">
+          <summary id="card-answer-summary">Show answer (Space)</summary>
+          <p id="card-answer-text"></p>
+        </details>
 
-      <p>
-        <button type="button" id="wrong-answer-button">Fail</button>
-        <button type="button" id="correct-answer-button">Pass</button>
-      </p>
+        <p id="study-grade-controls" hidden>
+          <button type="button" id="wrong-answer-button"></button>
+          <button type="button" id="correct-answer-button"></button>
+        </p>
+
+        <p><small id="study-shortcut-hint"></small></p>
+      </section>
+
+      <section id="study-complete-section" hidden>
+        <article>
+          <h2 id="study-complete-heading"></h2>
+          <p id="study-complete-summary"></p>
+          <p>
+            <a href="decks.html">Back to Decks</a> ·
+            <a id="complete-edit-deck-link">Edit deck</a>
+          </p>
+        </article>
+      </section>
     </main>
   </body>
 </html>
