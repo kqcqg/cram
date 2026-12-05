@@ -366,6 +366,11 @@ button:where([type="button"]):not(:where(#load-demo-button, #correct-answer-butt
   font-family: "STIX Two Text", Georgia, serif;
   font-size: 1.15rem;
   line-height: 1.55;
+  white-space: pre-wrap;
+}
+.katex-display {
+  overflow-x: auto;
+  max-width: 100%;
 }
 
 #study-grade-controls {
