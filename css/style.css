@@ -370,7 +370,9 @@ button:where([type="button"]):not(:where(#load-demo-button, #correct-answer-butt
 }
 .katex-display {
   overflow-x: auto;
+  overflow-y: hidden;
   max-width: 100%;
+  padding: 0.25rem 0;
 }
 
 #study-grade-controls {
