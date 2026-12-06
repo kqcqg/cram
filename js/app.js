@@ -1,7 +1,9 @@
 const STORAGE_KEY = "application_deck_data";
+const LAST_EXPORT_KEY = "application_last_export_time";
 const MS_PER_MINUTE = 60000;
 const MS_PER_HOUR = 3600000;
 const MS_PER_DAY = 24 * MS_PER_HOUR;
+const BACKUP_REMINDER_MS = 7 * MS_PER_DAY;
 const DEFAULT_MAX_INTERVAL_MS = 1536 * MS_PER_HOUR;
 const INITIAL_INTERVAL_DIVISOR = 64;
 const DECKS_PAGE_URL = "decks.html";
@@ -140,15 +142,15 @@ export function parseAndValidateDeckFile(fileText) {
   try {
     parsed = JSON.parse(fileText);
   } catch {
-    return { ok: false, error: "File is not valid JSON." };
+    return { ok: false, error: "This file is not valid JSON." };
   }
 
   if (!parsed || typeof parsed !== "object" || !Array.isArray(parsed.stored_deck_list)) {
-    return { ok: false, error: "Invalid deck format: expected a stored_deck_list array." };
+    return { ok: false, error: "Invalid deck format. The file needs a stored_deck_list array." };
   }
 
   if (parsed.stored_deck_list.length === 0) {
-    return { ok: false, error: "The selected file contains 0 decks." };
+    return { ok: false, error: "This file contains 0 decks." };
   }
 
   const normalizedDecks = [];
@@ -250,22 +252,22 @@ function formatDeckStatus(deck, now) {
   const readyCount = dueCards.length + newCards.length;
 
   if (totalCount === 0) {
-    return "No cards yet";
+    return "No cards";
   }
   if (readyCount > 0) {
     return readyCount + " ready (" + totalCount + " total)";
   }
-  return "Caught up · " + formatShortDateTime(futureCards[0].next_study_time);
+  return "Next · " + formatShortDateTime(futureCards[0].next_study_time);
 }
 
 function formatDeadlineLabel(deck, now) {
   if (!deck.deck_deadline_time) {
-    return "None (64d max)";
+    return "No deadline (64d)";
   }
   if (now < deck.deck_deadline_time) {
     return "In " + formatDuration(deck.deck_deadline_time - now) + " (" + formatShortDateTime(deck.deck_deadline_time) + ")";
   }
-  return "Passed (" + formatShortDateTime(deck.deck_deadline_time) + ")";
+  return "Past (" + formatShortDateTime(deck.deck_deadline_time) + ")";
 }
 
 function formatImportSummary(count, renamedCount, wasMerged) {
@@ -288,15 +290,96 @@ function renderCardText(element, text) {
 
 function formatCardSchedule(card, now) {
   if (!card.next_study_time) {
-    return "New (not studied yet)";
+    return "New card";
   }
   if (now >= card.next_study_time) {
-    return "Ready for review now";
+    return "Ready for review";
   }
   const intervalPart = card.card_interval_duration
     ? " · Interval " + formatDuration(card.card_interval_duration)
     : "";
   return "Next review: " + formatShortDateTime(card.next_study_time) + intervalPart;
+}
+
+function formatCardCountLabel(cardCount) {
+  return cardCount === 1 ? "1 card" : cardCount + " cards";
+}
+
+function loadLastExportTime() {
+  const rawValue = localStorage.getItem(LAST_EXPORT_KEY);
+  if (!rawValue) {
+    return null;
+  }
+  const timestampMs = Number(rawValue);
+  return Number.isFinite(timestampMs) && timestampMs > 0 ? timestampMs : null;
+}
+
+function formatIdleBackupMessage(deckCount, now) {
+  if (deckCount === 0) {
+    return "Cram saves decks in browser storage.";
+  }
+  const lastExportTime = loadLastExportTime();
+  if (!lastExportTime) {
+    return "Cram saves decks in browser storage. Export a deck.json backup.";
+  }
+  const elapsedMs = now - lastExportTime;
+  if (elapsedMs >= BACKUP_REMINDER_MS) {
+    return "Last exported " + formatDuration(elapsedMs) + " ago. Export a deck.json backup.";
+  }
+  return "Cram saves decks in browser storage. Last exported: " + formatShortDateTime(lastExportTime) + ".";
+}
+
+function wireDialogDismiss(dialog, onClose) {
+  function onCancel(event) {
+    event.preventDefault();
+    onClose();
+  }
+  function onBackdropClick(event) {
+    if (event.target === dialog) {
+      onClose();
+    }
+  }
+  dialog.addEventListener("cancel", onCancel);
+  dialog.addEventListener("click", onBackdropClick);
+  return function () {
+    dialog.removeEventListener("cancel", onCancel);
+    dialog.removeEventListener("click", onBackdropClick);
+  };
+}
+
+function confirmAction({ title, message, acceptLabel }) {
+  const dialog = document.getElementById("confirm-dialog");
+  const titleEl = document.getElementById("confirm-dialog-title");
+  const messageEl = document.getElementById("confirm-dialog-message");
+  const acceptButton = document.getElementById("confirm-accept-button");
+  const cancelButton = document.getElementById("confirm-cancel-button");
+
+  if (!dialog || dialog.open) {
+    return Promise.resolve(false);
+  }
+
+  titleEl.textContent = title;
+  messageEl.textContent = message;
+  acceptButton.textContent = acceptLabel;
+
+  return new Promise(function (resolve) {
+    let cleanupDismiss = function () {};
+    function finish(accepted) {
+      acceptButton.onclick = null;
+      cancelButton.onclick = null;
+      cleanupDismiss();
+      if (dialog.open) {
+        dialog.close();
+      }
+      resolve(accepted);
+    }
+
+    acceptButton.onclick = function () { finish(true); };
+    cancelButton.onclick = function () { finish(false); };
+    cleanupDismiss = wireDialogDismiss(dialog, function () { finish(false); });
+    dialog.showModal();
+    cancelButton.focus();
+  });
 }
 
 function showDeckPage() {
@@ -319,7 +402,7 @@ function showDeckPage() {
 
   function resetStatus() {
     statusBanner.dataset.state = "idle";
-    statusText.textContent = "Saved in browser storage.";
+    statusText.textContent = formatIdleBackupMessage(loadDecks().length, Date.now());
     dismissStatusButton.hidden = true;
   }
 
@@ -348,6 +431,9 @@ function showDeckPage() {
       emptyState.hidden = false;
       tableContainer.hidden = true;
       tableBody.replaceChildren();
+      if (statusBanner.dataset.state === "idle") {
+        statusText.textContent = formatIdleBackupMessage(0, now);
+      }
       return;
     }
 
@@ -408,10 +494,14 @@ function showDeckPage() {
       studyLink.hidden = readyCount === 0;
       editLink.href = editUrl;
 
-      deleteButton.onclick = function () {
-        const cardCount = deck.deck_card_list.length;
-        const cardLabel = cardCount === 1 ? "1 card" : cardCount + " cards";
-        if (!window.confirm('Delete deck "' + deck.deck_title_name + '" (' + cardLabel + ")?")) {
+      deleteButton.onclick = async function () {
+        const cardLabel = formatCardCountLabel(deck.deck_card_list.length);
+        const confirmed = await confirmAction({
+          title: "Delete deck",
+          message: 'Delete "' + deck.deck_title_name + '" (' + cardLabel + ")? This removes the deck from browser storage.",
+          acceptLabel: "Delete deck",
+        });
+        if (!confirmed) {
           return;
         }
         const currentDecks = loadDecks();
@@ -435,6 +525,9 @@ function showDeckPage() {
       " ready" +
       nearestPart;
     tableBody.replaceChildren(...rows);
+    if (statusBanner.dataset.state === "idle") {
+      statusText.textContent = formatIdleBackupMessage(decks.length, now);
+    }
   }
 
   function triggerImportPicker(event) {
@@ -446,7 +539,7 @@ function showDeckPage() {
     event.preventDefault();
     const decks = loadDecks();
     if (decks.length === 0) {
-      showStatus("Nothing to export yet. Create or import a deck first.", true);
+      showStatus("Export failed. Create or import a deck first.", true);
       return;
     }
 
@@ -458,6 +551,7 @@ function showDeckPage() {
     exportLink.href = objectUrl;
     exportLink.download = "deck.json";
     exportLink.click();
+    localStorage.setItem(LAST_EXPORT_KEY, String(Date.now()));
     setTimeout(function () {
       URL.revokeObjectURL(objectUrl);
     }, 1000);
@@ -489,11 +583,11 @@ function showDeckPage() {
 
     pendingImportDecks = validation.decks;
     choiceMessage.textContent =
-      "You have " +
+      "This browser has " +
       existingDecks.length +
-      " existing deck(s), and this file has " +
+      " deck(s). This file has " +
       validation.decks.length +
-      " deck(s). Do you want to merge them or replace all existing decks?";
+      " deck(s). Select Merge decks or Replace all decks.";
     choiceDialog.showModal();
   }
 
@@ -551,10 +645,15 @@ function showDeckPage() {
     showStatus(formatImportSummary(result.importedCount, result.renamedCount, false));
   };
 
-  document.getElementById("import-cancel-button").onclick = function () {
+  function cancelImportChoice() {
     pendingImportDecks = null;
-    choiceDialog.close();
-  };
+    if (choiceDialog.open) {
+      choiceDialog.close();
+    }
+  }
+
+  document.getElementById("import-cancel-button").onclick = cancelImportChoice;
+  wireDialogDismiss(choiceDialog, cancelImportChoice);
 
   createDeckForm.onsubmit = function (event) {
     event.preventDefault();
@@ -567,7 +666,7 @@ function showDeckPage() {
     const decks = loadDecks();
     const alreadyExists = decks.some((deck) => deck.deck_title_name === title);
     if (alreadyExists) {
-      showStatus('A deck named "' + title + '" already exists.', true);
+      showStatus('A deck named "' + title + '" already exists. Enter a different name.', true);
       return;
     }
 
@@ -609,6 +708,7 @@ function runDeckEditorPage() {
   const answerInput = document.getElementById("card-answer-input");
   const cardSubmitButton = document.getElementById("card-form-submit");
   const cardCancelButton = document.getElementById("card-form-cancel");
+  const resetProgressButton = document.getElementById("reset-progress-button");
   const emptyCardsMessage = document.getElementById("empty-cards-message");
   const cardList = document.getElementById("deck-card-list");
   const cardTemplate = document.getElementById("card-item-template");
@@ -617,7 +717,7 @@ function runDeckEditorPage() {
 
   function resetEditorStatus() {
     statusBox.dataset.state = "idle";
-    statusText.textContent = "Saved in browser storage.";
+    statusText.textContent = "Cram saves decks in browser storage.";
     dismissEditStatusButton.hidden = true;
   }
 
@@ -645,7 +745,7 @@ function runDeckEditorPage() {
     const readyCount = dueCards.length + newCards.length;
     const studyUrl = buildDeckUrl("study.html", deck.deck_title_name);
 
-    document.title = deck.deck_title_name + " — Edit Deck";
+    document.title = deck.deck_title_name + " — Edit deck — Cram";
     heading.textContent = deck.deck_title_name;
     summary.textContent =
       totalCount +
@@ -659,6 +759,8 @@ function runDeckEditorPage() {
     navStudyItem.hidden = readyCount === 0;
     studyButton.href = studyUrl;
     studyButton.hidden = readyCount === 0;
+    const hasProgress = deck.deck_card_list.some((card) => Boolean(card.next_study_time || card.card_interval_duration));
+    resetProgressButton.disabled = !hasProgress;
   }
 
   function renderCardList() {
@@ -688,8 +790,13 @@ function runDeckEditorPage() {
         questionInput.scrollIntoView({ behavior: "smooth", block: "center" });
       };
 
-      item.querySelector("[data-card-field=delete-button]").onclick = function () {
-        if (!window.confirm("Delete this card?")) {
+      item.querySelector("[data-card-field=delete-button]").onclick = async function () {
+        const confirmed = await confirmAction({
+          title: "Delete card",
+          message: 'Delete this card from "' + deck.deck_title_name + '"? This removes the card from browser storage.',
+          acceptLabel: "Delete card",
+        });
+        if (!confirmed) {
           return;
         }
         deck.deck_card_list.splice(index, 1);
@@ -742,8 +849,36 @@ function runDeckEditorPage() {
     showEditorStatus("Cleared deadline.");
   };
 
-  document.getElementById("delete-this-deck-button").onclick = function () {
-    if (!window.confirm('Delete deck "' + deck.deck_title_name + '"?')) {
+  resetProgressButton.onclick = async function () {
+    const cardLabel = formatCardCountLabel(deck.deck_card_list.length);
+    const confirmed = await confirmAction({
+      title: "Reset deck progress",
+      message: 'Reset study progress for "' + deck.deck_title_name + '" (' + cardLabel + ")? All cards become new cards.",
+      acceptLabel: "Reset progress",
+    });
+    if (!confirmed) {
+      return;
+    }
+    deck.deck_card_list = deck.deck_card_list.map((card) => ({
+      card_question_text: card.card_question_text,
+      card_answer_text: card.card_answer_text,
+      card_interval_duration: null,
+      next_study_time: null,
+    }));
+    saveDecks(decks);
+    syncDeckHeader();
+    renderCardList();
+    showEditorStatus("Reset progress for " + cardLabel + ".");
+  };
+
+  document.getElementById("delete-this-deck-button").onclick = async function () {
+    const cardLabel = formatCardCountLabel(deck.deck_card_list.length);
+    const confirmed = await confirmAction({
+      title: "Delete deck",
+      message: 'Delete "' + deck.deck_title_name + '" (' + cardLabel + ")? This removes the deck from browser storage.",
+      acceptLabel: "Delete deck",
+    });
+    if (!confirmed) {
       return;
     }
     decks.splice(deckIndex, 1);
@@ -805,27 +940,36 @@ function runStudyPage() {
 
   const activeDeckHeading = document.getElementById("active-deck-name");
   const cardSection = document.getElementById("study-card-section");
+  const cardStage = document.getElementById("study-card-stage");
   const completeSection = document.getElementById("study-complete-section");
   const completeHeading = document.getElementById("study-complete-heading");
   const completeSummary = document.getElementById("study-complete-summary");
   const progressText = document.getElementById("study-progress-text");
+  const editCardButton = document.getElementById("study-edit-card-button");
+  const editCardDialog = document.getElementById("study-edit-card-dialog");
+  const editCardForm = document.getElementById("study-edit-card-form");
+  const editQuestionInput = document.getElementById("study-edit-question");
+  const editAnswerInput = document.getElementById("study-edit-answer");
+  const editErrorText = document.getElementById("study-edit-error");
+  const editDeleteButton = document.getElementById("study-edit-delete");
+  const editCancelButton = document.getElementById("study-edit-cancel");
   const questionText = document.getElementById("card-question-text");
   const answerText = document.getElementById("card-answer-text");
   const answerPanel = document.getElementById("card-answer-panel");
   const answerSummary = document.getElementById("card-answer-summary");
+  const showAnswerButton = document.getElementById("show-answer-button");
   const gradeControls = document.getElementById("study-grade-controls");
   const wrongButton = document.getElementById("wrong-answer-button");
   const correctButton = document.getElementById("correct-answer-button");
   const shortcutHint = document.getElementById("study-shortcut-hint");
 
-  document.title = selectedDeck.deck_title_name + " — Study";
+  document.title = selectedDeck.deck_title_name + " — Study — Cram";
   activeDeckHeading.textContent = selectedDeck.deck_title_name;
 
   const now = Date.now();
   const { dueCards, newCards } = partitionDeckCards(selectedDeck.deck_card_list, now);
   const studyQueue = dueCards.concat(newCards);
 
-  let queueIndex = 0;
   let reviewedCount = 0;
   let isFinished = false;
 
@@ -836,8 +980,8 @@ function runStudyPage() {
 
     const { futureCards } = partitionDeckCards(selectedDeck.deck_card_list, Date.now());
     if (selectedDeck.deck_card_list.length === 0) {
-      completeHeading.textContent = "No cards yet";
-      completeSummary.textContent = "This deck has no cards. Add cards in Edit deck to start studying.";
+      completeHeading.textContent = "No cards in deck";
+      completeSummary.textContent = "This deck has no cards. Add cards in Edit deck.";
       return;
     }
 
@@ -846,14 +990,14 @@ function runStudyPage() {
       : "";
 
     if (reviewedCount === 0) {
-      completeHeading.textContent = "All caught up!";
-      completeSummary.textContent = "No cards are ready right now." + nextPart;
+      completeHeading.textContent = "All cards studied";
+      completeSummary.textContent = "No cards are ready now." + nextPart;
       return;
     }
 
-    completeHeading.textContent = "Session complete!";
+    completeHeading.textContent = "Session complete";
     completeSummary.textContent =
-      "Completed " +
+      "You completed " +
       reviewedCount +
       (reviewedCount === 1 ? " review" : " reviews") +
       " in " +
@@ -867,39 +1011,73 @@ function runStudyPage() {
     return;
   }
 
+  const FOCUS_GROUP_SIZE = 3;
+  const activeGroup = studyQueue.splice(0, FOCUS_GROUP_SIZE);
+  const waitingQueue = studyQueue;
+
   function syncAnswerControls() {
     const isOpen = answerPanel.open;
-    answerSummary.textContent = isOpen ? "Answer" : "Show answer (Space)";
+    answerSummary.textContent = isOpen ? "Answer" : "Show answer";
+    showAnswerButton.hidden = isOpen;
     gradeControls.hidden = !isOpen;
     shortcutHint.textContent = isOpen
-      ? "Shortcuts: 1 to Fail, 2 to Pass"
-      : "Press Space to show answer";
+      ? "Press 1 to fail, 2 to pass, or E to edit."
+      : "Press Space to show answer, or E to edit.";
+  }
+
+  function closeEditCardDialog() {
+    editErrorText.hidden = true;
+    editErrorText.textContent = "";
+    if (editCardDialog.open) {
+      editCardDialog.close();
+    }
+  }
+
+  function openEditCardDialog() {
+    if (isFinished || activeGroup.length === 0 || editCardDialog.open) {
+      return;
+    }
+    const activeCard = activeGroup[0];
+    editQuestionInput.value = activeCard.card_question_text;
+    editAnswerInput.value = activeCard.card_answer_text;
+    editErrorText.hidden = true;
+    editErrorText.textContent = "";
+    editCardDialog.showModal();
+    editQuestionInput.focus();
   }
 
   function renderCurrentCard() {
-    const activeCard = studyQueue[queueIndex];
+    const activeCard = activeGroup[0];
     const previewIntervalMs = computeNextIntervalMs(activeCard, selectedDeck, Date.now());
 
-    progressText.textContent = "Card " + (queueIndex + 1) + " of " + studyQueue.length;
+    progressText.textContent = activeGroup.length + " active · " + waitingQueue.length + " waiting";
     renderCardText(questionText, activeCard.card_question_text);
     renderCardText(answerText, activeCard.card_answer_text);
-    wrongButton.textContent = "Fail · Study again (1)";
-    correctButton.textContent = "Pass · Next in " + formatDuration(previewIntervalMs) + " (2)";
+    wrongButton.textContent = "Fail · Again (1)";
+    correctButton.textContent = "Pass · " + formatDuration(previewIntervalMs) + " (2)";
     answerPanel.open = false;
+    cardStage.scrollTop = 0;
     syncAnswerControls();
   }
 
   function advanceQueue() {
-    queueIndex += 1;
-    if (queueIndex < studyQueue.length) {
+    if (activeGroup.length > 0) {
       renderCurrentCard();
     } else {
       showCompleteScreen();
     }
   }
 
+  function removeActiveAndAdvance() {
+    activeGroup.shift();
+    if (waitingQueue.length > 0) {
+      activeGroup.push(waitingQueue.shift());
+    }
+    advanceQueue();
+  }
+
   function updateCurrentCard(updatedCard) {
-    const activeCard = studyQueue[queueIndex];
+    const activeCard = activeGroup[0];
     const cardIndex = selectedDeck.deck_card_list.indexOf(activeCard);
     if (cardIndex !== -1) {
       selectedDeck.deck_card_list[cardIndex] = updatedCard;
@@ -911,7 +1089,7 @@ function runStudyPage() {
     if (isFinished || !answerPanel.open) {
       return;
     }
-    const activeCard = studyQueue[queueIndex];
+    const activeCard = activeGroup[0];
     const answerTime = Date.now();
     const nextIntervalMs = computeNextIntervalMs(activeCard, selectedDeck, answerTime);
 
@@ -922,14 +1100,14 @@ function runStudyPage() {
       card_interval_duration: nextIntervalMs,
       next_study_time: answerTime + nextIntervalMs,
     });
-    advanceQueue();
+    removeActiveAndAdvance();
   }
 
   function handleWrongAnswer() {
     if (isFinished || !answerPanel.open) {
       return;
     }
-    const activeCard = studyQueue[queueIndex];
+    const activeCard = activeGroup[0];
     const resetCard = {
       card_question_text: activeCard.card_question_text,
       card_answer_text: activeCard.card_answer_text,
@@ -939,19 +1117,71 @@ function runStudyPage() {
 
     reviewedCount += 1;
     updateCurrentCard(resetCard);
-    studyQueue.push(resetCard);
+    activeGroup.shift();
+    activeGroup.push(resetCard);
     advanceQueue();
   }
 
   answerPanel.addEventListener("toggle", syncAnswerControls);
+  editCardButton.onclick = openEditCardDialog;
+  editCancelButton.onclick = closeEditCardDialog;
+  editDeleteButton.onclick = async function () {
+    const confirmed = await confirmAction({
+      title: "Delete card",
+      message: 'Delete this card from "' + selectedDeck.deck_title_name + '"? This removes the card from browser storage.',
+      acceptLabel: "Delete card",
+    });
+    if (!confirmed) {
+      return;
+    }
+    const activeCard = activeGroup[0];
+    const cardIndex = selectedDeck.deck_card_list.indexOf(activeCard);
+    if (cardIndex !== -1) {
+      selectedDeck.deck_card_list.splice(cardIndex, 1);
+    }
+    saveDecks(decks);
+    closeEditCardDialog();
+    removeActiveAndAdvance();
+  };
+  wireDialogDismiss(editCardDialog, closeEditCardDialog);
+  editCardForm.onsubmit = function (event) {
+    event.preventDefault();
+    const nextQuestion = editQuestionInput.value.trim();
+    const nextAnswer = editAnswerInput.value.trim();
+    if (!nextQuestion || !nextAnswer) {
+      editErrorText.textContent = "Enter both a question and an answer.";
+      editErrorText.hidden = false;
+      return;
+    }
+    const activeCard = activeGroup[0];
+    activeCard.card_question_text = nextQuestion;
+    activeCard.card_answer_text = nextAnswer;
+    const cardIndex = selectedDeck.deck_card_list.indexOf(activeCard);
+    if (cardIndex !== -1) {
+      selectedDeck.deck_card_list[cardIndex] = activeCard;
+    }
+    saveDecks(decks);
+    renderCardText(questionText, nextQuestion);
+    renderCardText(answerText, nextAnswer);
+    closeEditCardDialog();
+  };
+  showAnswerButton.onclick = function () {
+    answerPanel.open = true;
+    syncAnswerControls();
+  };
   wrongButton.onclick = handleWrongAnswer;
   correctButton.onclick = handleCorrectAnswer;
 
   document.addEventListener("keydown", function (event) {
-    if (isFinished || event.ctrlKey || event.metaKey || event.altKey || event.repeat) {
+    if (isFinished || editCardDialog.open || event.ctrlKey || event.metaKey || event.altKey || event.repeat) {
       return;
     }
     if (event.target instanceof Element && event.target.closest("input, textarea, select, button, a")) {
+      return;
+    }
+    if (event.key === "e" || event.key === "E") {
+      event.preventDefault();
+      openEditCardDialog();
       return;
     }
     if (!answerPanel.open && (event.key === " " || event.key === "Enter")) {
@@ -960,6 +1190,7 @@ function runStudyPage() {
       }
       event.preventDefault();
       answerPanel.open = true;
+      syncAnswerControls();
       return;
     }
     if (answerPanel.open) {

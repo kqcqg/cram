@@ -3,8 +3,12 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#e0e8f8" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0c1428" />
     <title>Cram</title>
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400..600&family=Public+Sans:wght@400..700&family=STIX+Two+Text:ital,wght@0,400..700;1,400..700&display=swap" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Public+Sans:wght@400;500;600&family=STIX+Two+Text:ital,wght@0,400;0,600;1,400&display=swap" />
     <link rel="stylesheet" href="css/style.css" />
   </head>
 
@@ -23,12 +27,20 @@
       <article>
         <h1>Deadline-paced flashcards</h1>
 
-        <p>Cram paces your spaced-repetition intervals so every card finishes before your deck deadline—or defaults to a 64-day cap when no deadline is set.</p>
-        <p>Create decks and cards directly in your browser, import or export <code>deck.json</code> backups anytime, and write math naturally with <code>$...$</code> and <code>$$...$$</code>.</p>
-        <p>All decks stay in browser storage. Cram uses no accounts and sends no data.</p>
+        <p>Cram calculates review intervals so you study each card before your deck deadline.</p>
+        <p>If you do not set a deadline, Cram uses a 64-day maximum interval.</p>
+
+        <ul>
+          <li>Create decks and cards in your browser.</li>
+          <li>Study cards in a 3-card active group until you pass each card.</li>
+          <li>Write math equations with <code>$...$</code> and <code>$$...$$</code>.</li>
+          <li>Import and export <code>deck.json</code> files anytime.</li>
+        </ul>
+
+        <p>Cram stores all decks in local browser storage. It uses no accounts and sends no data.</p>
 
         <form action="page/decks.html">
-          <button type="submit">Open Decks</button>
+          <button type="submit">Open decks</button>
         </form>
       </article>
     </main>

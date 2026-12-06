@@ -3,8 +3,12 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
-    <title>Study</title>
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400..600&family=Public+Sans:wght@400..700&family=STIX+Two+Text:ital,wght@0,400..700;1,400..700&display=swap" />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#e0e8f8" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0c1428" />
+    <title>Study — Cram</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Public+Sans:wght@400;500;600&family=STIX+Two+Text:ital,wght@0,400;0,600;1,400&display=swap" />
     <link rel="stylesheet" href="../css/style.css" />
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@latest/dist/katex.min.css" />
     <script src="https://cdn.jsdelivr.net/npm/katex@latest/dist/katex.min.js"></script>
@@ -26,24 +30,33 @@
 
     <main>
       <section id="study-card-section">
-        <h1 id="active-deck-name"></h1>
-        <p><small id="study-progress-text"></small></p>
+        <div id="study-header-row">
+          <h1 id="active-deck-name"></h1>
+          <div id="study-meta-controls">
+            <span id="study-progress-text"></span>
+            <button type="button" id="study-edit-card-button">Edit card</button>
+          </div>
+        </div>
 
-        <article id="study-question-card">
-          <p id="card-question-text"></p>
-        </article>
+        <div id="study-card-stage">
+          <article id="study-question-card">
+            <p id="card-question-text"></p>
+          </article>
 
-        <details id="card-answer-panel">
-          <summary id="card-answer-summary">Show answer (Space)</summary>
-          <p id="card-answer-text"></p>
-        </details>
+          <details id="card-answer-panel">
+            <summary id="card-answer-summary">Answer</summary>
+            <p id="card-answer-text"></p>
+          </details>
+        </div>
 
-        <p id="study-grade-controls" hidden>
-          <button type="button" id="wrong-answer-button"></button>
-          <button type="button" id="correct-answer-button"></button>
-        </p>
-
-        <p><small id="study-shortcut-hint"></small></p>
+        <div id="study-action-dock">
+          <button type="button" id="show-answer-button">Show answer</button>
+          <p id="study-grade-controls" hidden>
+            <button type="button" id="wrong-answer-button"></button>
+            <button type="button" id="correct-answer-button"></button>
+          </p>
+          <p><small id="study-shortcut-hint"></small></p>
+        </div>
       </section>
 
       <section id="study-complete-section" hidden>
@@ -51,11 +64,41 @@
           <h2 id="study-complete-heading"></h2>
           <p id="study-complete-summary"></p>
           <p>
-            <a href="decks.html">Back to Decks</a> ·
+            <a href="decks.html">Return to Decks</a> ·
             <a id="complete-edit-deck-link">Edit deck</a>
           </p>
         </article>
       </section>
     </main>
+
+    <dialog id="study-edit-card-dialog" aria-labelledby="study-edit-card-title" aria-describedby="study-edit-card-hint">
+      <h2 id="study-edit-card-title">Edit card</h2>
+      <p id="study-edit-card-hint"><small>Changes save to browser storage and stay in your current session.</small></p>
+      <form id="study-edit-card-form">
+        <p>
+          <label for="study-edit-question">Question</label>
+          <textarea id="study-edit-question" rows="3" required></textarea>
+        </p>
+        <p>
+          <label for="study-edit-answer">Answer</label>
+          <textarea id="study-edit-answer" rows="3" required></textarea>
+        </p>
+        <p id="study-edit-error" role="alert" hidden></p>
+        <p>
+          <button type="submit">Save card</button>
+          <button type="button" id="study-edit-delete">Delete card</button>
+          <button type="button" id="study-edit-cancel">Cancel</button>
+        </p>
+      </form>
+    </dialog>
+
+    <dialog id="confirm-dialog" aria-labelledby="confirm-dialog-title" aria-describedby="confirm-dialog-message">
+      <h2 id="confirm-dialog-title"></h2>
+      <p id="confirm-dialog-message"></p>
+      <p>
+        <button type="button" id="confirm-accept-button"></button>
+        <button type="button" id="confirm-cancel-button" autofocus>Cancel</button>
+      </p>
+    </dialog>
   </body>
 </html>

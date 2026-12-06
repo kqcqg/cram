@@ -3,8 +3,12 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
-    <title>Decks</title>
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400..600&family=Public+Sans:wght@400..700&family=STIX+Two+Text:ital,wght@0,400..700;1,400..700&display=swap" />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#e0e8f8" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0c1428" />
+    <title>Decks — Cram</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Public+Sans:wght@400;500;600&family=STIX+Two+Text:ital,wght@0,400;0,600;1,400&display=swap" />
     <link rel="stylesheet" href="../css/style.css" />
     <script type="module" src="../js/app.js"></script>
   </head>
@@ -29,15 +33,15 @@
       </div>
 
       <aside id="deck-status-banner" role="status" data-state="idle">
-        <span id="deck-status-text">Saved in browser storage.</span>
+        <span id="deck-status-text">Cram saves decks in browser storage.</span>
         <button type="button" id="dismiss-status-button" hidden>Dismiss</button>
       </aside>
 
       <section id="empty-decks-state" hidden>
-        <p>No decks yet. Create one below, load the demo deck, or import a JSON file.</p>
+        <p>There are no decks in browser storage. Create a deck below. You can also load the demo deck or import a JSON file.</p>
         <p>
           <button type="button" id="load-demo-button">Load demo deck</button>
-          <button type="button" id="empty-import-button">Import JSON</button>
+          <button type="button" id="empty-import-button">Import JSON file</button>
         </p>
       </section>
 
@@ -56,17 +60,17 @@
       </figure>
 
       <details id="create-deck-panel">
-        <summary>New deck</summary>
+        <summary>Create deck</summary>
         <form id="create-deck-form">
           <p>
             <label for="new-deck-name">Deck name</label>
-            <input type="text" id="new-deck-name" required placeholder="e.g. Organic Chemistry" />
+            <input type="text" id="new-deck-name" required placeholder="Organic Chemistry" />
           </p>
           <p>
             <label for="new-deck-deadline">Deadline (optional)</label>
             <input type="datetime-local" id="new-deck-deadline" />
             <br />
-            <small>Cram paces review intervals to fit before this time. Leave blank for up to 64 days.</small>
+            <small>Cram paces review intervals before this date and time. Leave this field empty for a 64-day maximum interval.</small>
           </p>
           <p>
             <button type="submit">Create deck</button>
@@ -90,13 +94,22 @@
       </tr>
     </template>
 
-    <dialog id="import-choice-dialog">
-      <h2>Import decks</h2>
+    <dialog id="import-choice-dialog" aria-labelledby="import-choice-title" aria-describedby="import-choice-message">
+      <h2 id="import-choice-title">Import decks</h2>
       <p id="import-choice-message"></p>
       <p>
-        <button type="button" id="import-merge-button">Merge with existing</button>
-        <button type="button" id="import-replace-button">Replace all</button>
-        <button type="button" id="import-cancel-button">Cancel</button>
+        <button type="button" id="import-merge-button">Merge decks</button>
+        <button type="button" id="import-replace-button">Replace all decks</button>
+        <button type="button" id="import-cancel-button" autofocus>Cancel</button>
+      </p>
+    </dialog>
+
+    <dialog id="confirm-dialog" aria-labelledby="confirm-dialog-title" aria-describedby="confirm-dialog-message">
+      <h2 id="confirm-dialog-title"></h2>
+      <p id="confirm-dialog-message"></p>
+      <p>
+        <button type="button" id="confirm-accept-button"></button>
+        <button type="button" id="confirm-cancel-button" autofocus>Cancel</button>
       </p>
     </dialog>
 
