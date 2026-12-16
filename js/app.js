@@ -11,6 +11,10 @@ const DEFAULT_MAX_INTERVAL_MS = 1536 * MS_PER_HOUR;
 const INITIAL_INTERVAL_DIVISOR = 64;
 const DECKS_PAGE_URL = "decks.html";
 const DEMO_DECK_URL = "../deck_demo.json";
+const TAB_SYNC_ID =
+  typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+    ? crypto.randomUUID()
+    : Math.random().toString(36).slice(2) + Date.now().toString(36);
 
 export { MAX_TIMER_DELAY_MS };
 
@@ -41,7 +45,7 @@ function postSyncMessage(type) {
   }
   try {
     const channel = new BroadcastChannel(SYNC_CHANNEL_NAME);
-    channel.postMessage({ type, timestamp: Date.now() });
+    channel.postMessage({ type, timestamp: Date.now(), senderId: TAB_SYNC_ID });
     channel.close();
   } catch {
     // Ignore environments where BroadcastChannel is restricted.
@@ -194,6 +198,9 @@ export function subscribeToRefresh({
   }
 
   function onChannelMessage(event) {
+    if (event.data?.senderId === TAB_SYNC_ID) {
+      return;
+    }
     if (event.data?.type === "decks-updated" || event.data?.type === "export-updated") {
       trigger("broadcast");
     }
@@ -1052,19 +1059,35 @@ function runDeckEditorPage() {
         if (!confirmed) {
           return;
         }
+        const targetQuestion = card.card_question_text;
+        const targetAnswer = card.card_answer_text;
+        let deletedIndex = -1;
         await withDecksLock((latestDecks) => {
           const currentIndex = latestDecks.findIndex((item) => item.deck_title_name === selectedDeckName);
           if (currentIndex === -1) {
             return false;
           }
-          latestDecks[currentIndex].deck_card_list.splice(index, 1);
+          const cardListData = latestDecks[currentIndex].deck_card_list;
+          const matchIndex = cardListData.findIndex(
+            (item) => item.card_question_text === targetQuestion && item.card_answer_text === targetAnswer,
+          );
+          if (matchIndex === -1) {
+            return false;
+          }
+          cardListData.splice(matchIndex, 1);
+          deletedIndex = matchIndex;
           decks = latestDecks;
           deckIndex = currentIndex;
           deck = latestDecks[currentIndex];
         });
-        if (editingCardIndex === index) {
+        if (deletedIndex === -1) {
+          syncDeckHeader();
+          renderCardList();
+          return;
+        }
+        if (editingCardIndex === deletedIndex) {
           resetCardForm();
-        } else if (editingCardIndex !== null && editingCardIndex > index) {
+        } else if (editingCardIndex !== null && editingCardIndex > deletedIndex) {
           editingCardIndex -= 1;
         }
         syncDeckHeader();
@@ -1240,17 +1263,24 @@ function runDeckEditorPage() {
   }
 
   function refreshEditorPage(reason) {
-    if (reason === "storage" || reason === "broadcast") {
+    if (reason !== "timer") {
       const latestDecks = loadDecks();
       const latestIndex = latestDecks.findIndex((item) => item.deck_title_name === selectedDeckName);
       if (latestIndex === -1) {
         window.location.href = DECKS_PAGE_URL;
         return;
       }
-      const cardsChanged = JSON.stringify(latestDecks[latestIndex].deck_card_list) !== JSON.stringify(deck.deck_card_list);
+      const latestDeck = latestDecks[latestIndex];
+      const cardsChanged = JSON.stringify(latestDeck.deck_card_list) !== JSON.stringify(deck.deck_card_list);
       decks = latestDecks;
       deckIndex = latestIndex;
-      deck = latestDecks[latestIndex];
+      deck = latestDeck;
+      if (document.activeElement !== titleInput) {
+        titleInput.value = deck.deck_title_name;
+      }
+      if (document.activeElement !== deadlineInput) {
+        deadlineInput.value = deck.deck_deadline_time ? formatDateTimeLocal(deck.deck_deadline_time) : "";
+      }
       syncDeckHeader();
       if (cardsChanged && editingCardIndex === null) {
         renderCardList();
@@ -1321,6 +1351,7 @@ function runStudyPage() {
 
   let reviewedCount = 0;
   let isFinished = false;
+  let isGrading = false;
 
   function showCompleteScreen() {
     isFinished = true;
@@ -1467,25 +1498,30 @@ function runStudyPage() {
   }
 
   async function handleCorrectAnswer() {
-    if (isFinished || !answerPanel.open) {
+    if (isFinished || isGrading || !answerPanel.open) {
       return;
     }
     const activeCard = activeGroup[0];
     const answerTime = Date.now();
     const nextIntervalMs = computeNextIntervalMs(activeCard, selectedDeck, answerTime);
 
+    isGrading = true;
+    try {
+      await updateCurrentCard({
+        card_question_text: activeCard.card_question_text,
+        card_answer_text: activeCard.card_answer_text,
+        card_interval_duration: nextIntervalMs,
+        next_study_time: answerTime + nextIntervalMs,
+      });
+    } finally {
+      isGrading = false;
+    }
     reviewedCount += 1;
-    await updateCurrentCard({
-      card_question_text: activeCard.card_question_text,
-      card_answer_text: activeCard.card_answer_text,
-      card_interval_duration: nextIntervalMs,
-      next_study_time: answerTime + nextIntervalMs,
-    });
     removeActiveAndAdvance();
   }
 
   async function handleWrongAnswer() {
-    if (isFinished || !answerPanel.open) {
+    if (isFinished || isGrading || !answerPanel.open) {
       return;
     }
     const activeCard = activeGroup[0];
@@ -1496,8 +1532,13 @@ function runStudyPage() {
       next_study_time: null,
     };
 
+    isGrading = true;
+    try {
+      await updateCurrentCard(resetCard);
+    } finally {
+      isGrading = false;
+    }
     reviewedCount += 1;
-    await updateCurrentCard(resetCard);
     activeGroup.shift();
     activeGroup.push(resetCard);
     advanceQueue();
@@ -1573,7 +1614,16 @@ function runStudyPage() {
   correctButton.onclick = handleCorrectAnswer;
 
   document.addEventListener("keydown", function (event) {
-    if (isFinished || editCardDialog.open || event.ctrlKey || event.metaKey || event.altKey || event.repeat) {
+    const confirmDialog = document.getElementById("confirm-dialog");
+    if (
+      isFinished ||
+      editCardDialog.open ||
+      confirmDialog?.open ||
+      event.ctrlKey ||
+      event.metaKey ||
+      event.altKey ||
+      event.repeat
+    ) {
       return;
     }
     if (event.target instanceof Element && event.target.closest("input, textarea, select, button, a")) {
@@ -1635,44 +1685,37 @@ function runStudyPage() {
       return;
     }
 
-    if (reason === "storage" || reason === "broadcast") {
-      const previousActive = activeGroup[0];
-      const filterReady = (list) =>
-        list
-          .map((item) => readyCards.find((candidate) => isSameCard(candidate, item)))
-          .filter(Boolean);
-      const nextActive = filterReady(activeGroup);
-      const nextWaiting = filterReady(waitingQueue);
-      activeGroup.splice(0, activeGroup.length, ...nextActive);
-      waitingQueue.splice(0, waitingQueue.length, ...nextWaiting);
-      while (activeGroup.length < FOCUS_GROUP_SIZE && waitingQueue.length > 0) {
-        activeGroup.push(waitingQueue.shift());
+    const previousActive = activeGroup[0];
+    const filterReady = (list) =>
+      list
+        .map((item) => readyCards.find((candidate) => isSameCard(candidate, item)))
+        .filter(Boolean);
+    const nextActive = filterReady(activeGroup);
+    const nextWaiting = filterReady(waitingQueue);
+    activeGroup.splice(0, activeGroup.length, ...nextActive);
+    waitingQueue.splice(0, waitingQueue.length, ...nextWaiting);
+
+    for (const card of readyCards) {
+      if (
+        !activeGroup.some((item) => isSameCard(item, card)) &&
+        !waitingQueue.some((item) => isSameCard(item, card))
+      ) {
+        waitingQueue.push(card);
       }
-      for (const card of readyCards) {
-        if (
-          !activeGroup.some((item) => isSameCard(item, card)) &&
-          !waitingQueue.some((item) => isSameCard(item, card))
-        ) {
-          waitingQueue.push(card);
-        }
-      }
-      if (activeGroup.length === 0) {
-        showCompleteScreen();
-        return;
-      }
-      if (!previousActive || !isSameCard(previousActive, activeGroup[0])) {
-        renderCurrentCard();
-        return;
-      }
-    } else {
-      for (const card of readyCards) {
-        if (
-          !activeGroup.some((item) => isSameCard(item, card)) &&
-          !waitingQueue.some((item) => isSameCard(item, card))
-        ) {
-          waitingQueue.push(card);
-        }
-      }
+    }
+    while (activeGroup.length < FOCUS_GROUP_SIZE && waitingQueue.length > 0) {
+      activeGroup.push(waitingQueue.shift());
+    }
+
+    if (activeGroup.length === 0) {
+      closeEditCardDialog();
+      showCompleteScreen();
+      return;
+    }
+    if (!previousActive || !isSameCard(previousActive, activeGroup[0])) {
+      closeEditCardDialog();
+      renderCurrentCard();
+      return;
     }
 
     updateStudyProgressAndPreview(currentTime);
