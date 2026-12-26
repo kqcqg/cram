@@ -8,39 +8,41 @@
     <title>Decks — Cram</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Public+Sans:wght@400;500;600&family=STIX+Two+Text:ital,wght@0,400;0,600;1,400&display=swap" />
-    <link rel="stylesheet" href="../css/style.css" />
-    <script type="module" src="../js/app.js"></script>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Public+Sans:wght@400;500;600&family=STIX+Two+Text:wght@400;600&display=swap" />
+    <link rel="stylesheet" href="../css/style.css?v=6" />
+    <script type="module" src="../js/app.js?v=5"></script>
   </head>
 
   <body>
+    <a class="skip-link" href="#main-content">Skip to main content</a>
     <header>
-      <nav>
+      <nav aria-label="Main">
         <a href="../index.html">Cram</a>
         <ul>
           <li><a href="../index.html">Home</a></li>
           <li><a href="decks.html" aria-current="page">Decks</a></li>
-          <li><a href="#" id="deck-import-button">Import</a></li>
-          <li><a href="#" id="deck-export-button">Export</a></li>
+          <li><button type="button" id="deck-import-button" class="nav-action">Import</button></li>
+          <li><button type="button" id="deck-export-button" class="nav-action">Export</button></li>
         </ul>
       </nav>
     </header>
 
-    <main>
+    <main id="main-content">
       <div id="decks-header-row">
         <h1>Decks</h1>
         <span id="decks-summary-text"></span>
       </div>
 
-      <aside id="deck-status-banner" role="status" data-state="idle">
+      <aside id="deck-status-banner" role="status" aria-atomic="true" data-state="idle">
         <span id="deck-status-text">Cram saves decks in browser storage.</span>
         <button type="button" id="dismiss-status-button" hidden>Dismiss</button>
       </aside>
 
       <section id="empty-decks-state" hidden>
-        <p>There are no decks in browser storage. Create a deck below. You can also load the demo deck or import a JSON file.</p>
+        <h2>No decks yet</h2>
+        <p>Create a deck below, try the demo deck, or import a JSON file.</p>
         <p>
-          <button type="button" id="load-demo-button">Load demo deck</button>
+          <button type="button" id="load-demo-button">Try demo deck</button>
           <button type="button" id="empty-import-button">Import JSON file</button>
         </p>
       </section>
@@ -49,10 +51,10 @@
         <table>
           <thead>
             <tr>
-              <th>Deck</th>
-              <th>Status</th>
-              <th>Deadline</th>
-              <th>Actions</th>
+              <th scope="col">Deck</th>
+              <th scope="col">Status</th>
+              <th scope="col">Deadline</th>
+              <th scope="col">Actions</th>
             </tr>
           </thead>
           <tbody id="deck-table-body"></tbody>
@@ -72,6 +74,7 @@
             <br />
             <small>Cram paces review intervals before this date and time. Leave this field empty for a 64-day maximum interval.</small>
           </p>
+          <p id="create-deck-error" class="form-error" role="alert" hidden></p>
           <p>
             <button type="submit">Create deck</button>
           </p>
@@ -99,8 +102,8 @@
       <p id="import-choice-message"></p>
       <p>
         <button type="button" id="import-merge-button">Merge decks</button>
-        <button type="button" id="import-replace-button">Replace all decks</button>
         <button type="button" id="import-cancel-button" autofocus>Cancel</button>
+        <button type="button" id="import-replace-button">Replace all decks</button>
       </p>
     </dialog>
 

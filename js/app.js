@@ -11,6 +11,7 @@ const DEFAULT_MAX_INTERVAL_MS = 1536 * MS_PER_HOUR;
 const INITIAL_INTERVAL_DIVISOR = 64;
 const DECKS_PAGE_URL = "decks.html";
 const DEMO_DECK_URL = "../deck_demo.json";
+const STORAGE_ERROR_MESSAGE = "Could not save to browser storage. Free space or export a backup.";
 const TAB_SYNC_ID =
   typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
     ? crypto.randomUUID()
@@ -509,8 +510,170 @@ function formatCardSchedule(card, now) {
   return "Next review: " + formatShortDateTime(card.next_study_time) + intervalPart;
 }
 
+function formatDeckCountLabel(deckCount) {
+  return deckCount === 1 ? "1 deck" : deckCount + " decks";
+}
+
+function getUrgencyRank(deck, readyCount, now) {
+  const hasReady = readyCount > 0;
+  const deadline = deck.deck_deadline_time;
+  const isFutureDeadline = Boolean(deadline && now < deadline);
+  return {
+    tier: hasReady && isFutureDeadline ? 0 : (hasReady ? 1 : (isFutureDeadline ? 2 : 3)),
+    deadline: isFutureDeadline ? deadline : Number.MAX_SAFE_INTEGER,
+  };
+}
+
+export function findNextReadyDeck(decks, excludeTitle, now) {
+  let best = null;
+  let bestRank = null;
+  for (const deck of decks) {
+    if (deck.deck_title_name === excludeTitle) {
+      continue;
+    }
+    const { dueCards, newCards } = partitionDeckCards(deck.deck_card_list, now);
+    const readyCount = dueCards.length + newCards.length;
+    if (readyCount === 0) {
+      continue;
+    }
+    const rank = getUrgencyRank(deck, readyCount, now);
+    if (
+      !bestRank ||
+      rank.tier < bestRank.tier ||
+      (rank.tier === bestRank.tier && rank.deadline < bestRank.deadline)
+    ) {
+      best = { deck, readyCount };
+      bestRank = rank;
+    }
+  }
+  return best;
+}
+
+function formatNextReviewPart(nextStudyTime, now) {
+  if (!nextStudyTime) {
+    return "";
+  }
+  if (nextStudyTime > now) {
+    return " Next review in " + formatDuration(nextStudyTime - now) + " (" + formatShortDateTime(nextStudyTime) + ").";
+  }
+  return " Next review: " + formatShortDateTime(nextStudyTime) + ".";
+}
+
+export function formatStudyCompleteSummary(deckTitle, passedCount, reviewedCount, nextStudyTime, now) {
+  const nextPart = formatNextReviewPart(nextStudyTime, now);
+  if (passedCount > 0) {
+    const retriesNote = reviewedCount > passedCount ? " (" + reviewedCount + " reviews)" : "";
+    return "You passed " + formatCardCountLabel(passedCount) + retriesNote + " in " + deckTitle + "." + nextPart;
+  }
+  return (
+    "You completed " +
+    reviewedCount +
+    (reviewedCount === 1 ? " review" : " reviews") +
+    " in " +
+    deckTitle +
+    "." +
+    nextPart
+  );
+}
+
+function downloadTextFile(content, filename, mimeType, linkId) {
+  if (typeof window !== "undefined" && window.AndroidExport && typeof window.AndroidExport.save === "function") {
+    window.AndroidExport.save(content, filename);
+    return true;
+  }
+  const blob = new Blob([content], { type: mimeType });
+  const objectUrl = URL.createObjectURL(blob);
+  const link = document.getElementById(linkId);
+  link.href = objectUrl;
+  link.download = filename;
+  link.click();
+  setTimeout(function () {
+    URL.revokeObjectURL(objectUrl);
+  }, 1000);
+  return false;
+}
+
+function formatIcsUtc(timestampMs) {
+  return new Date(timestampMs).toISOString().replace(/[-:]/g, "").replace(/\.\d{3}Z$/, "Z");
+}
+
+function escapeIcsText(text) {
+  return String(text)
+    .replace(/\\/g, "\\\\")
+    .replace(/;/g, "\\;")
+    .replace(/,/g, "\\,")
+    .replace(/\r?\n/g, "\\n");
+}
+
+export function buildReminderIcs(deckTitle, startTimeMs, url = "", nowMs = Date.now()) {
+  let hash = 0;
+  for (let i = 0; i < deckTitle.length; i += 1) {
+    hash = ((hash << 5) - hash + deckTitle.charCodeAt(i)) | 0;
+  }
+  const uid = "cram-" + (hash >>> 0).toString(16) + "-" + Math.floor(startTimeMs / 1000) + "@cram.local";
+  const safeTitle = escapeIcsText(deckTitle);
+  const hasHttpUrl = typeof url === "string" && /^https?:\/\//i.test(url);
+  const lines = [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "PRODID:-//Cram//Study Reminder//EN",
+    "BEGIN:VEVENT",
+    "UID:" + uid,
+    "DTSTAMP:" + formatIcsUtc(nowMs),
+    "DTSTART:" + formatIcsUtc(startTimeMs),
+    "DTEND:" + formatIcsUtc(startTimeMs + 15 * MS_PER_MINUTE),
+    "SUMMARY:Review " + safeTitle + " in Cram",
+    "DESCRIPTION:Cards are ready for review in " + safeTitle + (hasHttpUrl ? ".\\n" + escapeIcsText(url) : "."),
+  ];
+  if (hasHttpUrl) {
+    lines.push("URL:" + url);
+  }
+  lines.push("END:VEVENT", "END:VCALENDAR");
+  return lines.join("\r\n") + "\r\n";
+}
+
+function bindCtrlEnterSubmit(form, inputs) {
+  function onKeyDown(event) {
+    if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
+      event.preventDefault();
+      form.requestSubmit();
+    }
+  }
+  for (const input of inputs) {
+    input.addEventListener("keydown", onKeyDown);
+  }
+}
+
 function formatCardCountLabel(cardCount) {
   return cardCount === 1 ? "1 card" : cardCount + " cards";
+}
+
+export function formatImportChoiceMessage(existingCount, importCount) {
+  return (
+    "This browser has " +
+    formatDeckCountLabel(existingCount) +
+    ". This file has " +
+    formatDeckCountLabel(importCount) +
+    ". Merge keeps your existing decks and renames duplicates. Replace deletes your " +
+    formatDeckCountLabel(existingCount) +
+    "."
+  );
+}
+
+export function restoreUndoInDeckCards(deckCards, snapshot) {
+  const matchIndex = deckCards.findIndex(
+    (card) =>
+      card === snapshot.gradedCard ||
+      (card.card_question_text === snapshot.gradedCard.card_question_text &&
+        card.card_answer_text === snapshot.gradedCard.card_answer_text &&
+        card.next_study_time === snapshot.gradedCard.next_study_time &&
+        card.card_interval_duration === snapshot.gradedCard.card_interval_duration),
+  );
+  if (matchIndex === -1) {
+    return false;
+  }
+  deckCards[matchIndex] = { ...snapshot.previousCard };
+  return true;
 }
 
 function loadLastExportTime() {
@@ -600,13 +763,28 @@ function showDeckPage() {
   const tableBody = document.getElementById("deck-table-body");
   const rowTemplate = document.getElementById("deck-row-template");
   const fileInput = document.getElementById("deck-file-input");
+  const createDeckPanel = document.getElementById("create-deck-panel");
   const createDeckForm = document.getElementById("create-deck-form");
+  const createDeckError = document.getElementById("create-deck-error");
   const newDeckNameInput = document.getElementById("new-deck-name");
   const newDeckDeadlineInput = document.getElementById("new-deck-deadline");
   const choiceDialog = document.getElementById("import-choice-dialog");
   const choiceMessage = document.getElementById("import-choice-message");
 
   let pendingImportDecks = null;
+  let isLoadingDemo = false;
+  let isCreatingDeck = false;
+
+  function clearCreateDeckError() {
+    createDeckError.hidden = true;
+    createDeckError.textContent = "";
+  }
+
+  function showCreateDeckError(message) {
+    createDeckError.textContent = message;
+    createDeckError.hidden = false;
+    newDeckNameInput.focus();
+  }
 
   function resetStatus() {
     statusBanner.dataset.state = "idle";
@@ -618,16 +796,6 @@ function showDeckPage() {
     statusBanner.dataset.state = isError ? "error" : "info";
     statusText.textContent = message;
     dismissStatusButton.hidden = false;
-  }
-
-  function getUrgencyRank(entry, now) {
-    const hasReady = entry.readyCount > 0;
-    const deadline = entry.deck.deck_deadline_time;
-    const isFutureDeadline = Boolean(deadline && now < deadline);
-    return {
-      tier: hasReady && isFutureDeadline ? 0 : (hasReady ? 1 : (isFutureDeadline ? 2 : 3)),
-      deadline: isFutureDeadline ? deadline : Number.MAX_SAFE_INTEGER,
-    };
   }
 
   function renderDeckTable() {
@@ -663,8 +831,8 @@ function showDeckPage() {
     });
 
     entries.sort(function (entryA, entryB) {
-      const rankA = getUrgencyRank(entryA, now);
-      const rankB = getUrgencyRank(entryB, now);
+      const rankA = getUrgencyRank(entryA.deck, entryA.readyCount, now);
+      const rankB = getUrgencyRank(entryB.deck, entryB.readyCount, now);
       if (rankA.tier !== rankB.tier) {
         return rankA.tier - rankB.tier;
       }
@@ -689,6 +857,9 @@ function showDeckPage() {
 
       nameCell.textContent = deck.deck_title_name;
       nameCell.href = readyCount > 0 ? studyUrl : editUrl;
+      nameCell.title = readyCount > 0
+        ? "Study " + deck.deck_title_name
+        : "Edit " + deck.deck_title_name;
       statusCell.textContent = formatDeckStatus(deck, now);
       statusCell.dataset.state = readyCount > 0 ? "ready" : (totalCount > 0 ? "caught-up" : "empty");
       deadlineCell.textContent = formatDeadlineLabel(deck, now);
@@ -714,14 +885,19 @@ function showDeckPage() {
         }
         const targetTitle = deck.deck_title_name;
         let deleted = false;
-        await withDecksLock((currentDecks) => {
-          const targetIndex = currentDecks.findIndex((item) => item.deck_title_name === targetTitle);
-          if (targetIndex === -1) {
-            return false;
-          }
-          currentDecks.splice(targetIndex, 1);
-          deleted = true;
-        });
+        try {
+          await withDecksLock((currentDecks) => {
+            const targetIndex = currentDecks.findIndex((item) => item.deck_title_name === targetTitle);
+            if (targetIndex === -1) {
+              return false;
+            }
+            currentDecks.splice(targetIndex, 1);
+            deleted = true;
+          });
+        } catch {
+          showStatus(STORAGE_ERROR_MESSAGE, true);
+          return;
+        }
         renderDeckTable();
         if (deleted) {
           showStatus('Deleted deck "' + targetTitle + '".');
@@ -761,18 +937,17 @@ function showDeckPage() {
     }
 
     const json = JSON.stringify({ stored_deck_list: decks }, null, 2);
-    const blob = new Blob([json], { type: "application/json" });
-    const objectUrl = URL.createObjectURL(blob);
-    const exportLink = document.getElementById("deck-export-link");
-
-    exportLink.href = objectUrl;
-    exportLink.download = "deck.json";
-    exportLink.click();
-    localStorage.setItem(LAST_EXPORT_KEY, String(Date.now()));
+    const usedAndroid = downloadTextFile(json, "deck.json", "application/json", "deck-export-link");
+    try {
+      localStorage.setItem(LAST_EXPORT_KEY, String(Date.now()));
+    } catch {
+      // Export succeeded; ignore optional timestamp write failure.
+    }
     postSyncMessage("export-updated");
-    setTimeout(function () {
-      URL.revokeObjectURL(objectUrl);
-    }, 1000);
+    if (usedAndroid) {
+      showStatus("Opened save dialog for deck.json.");
+      return;
+    }
     showStatus("Exported " + decks.length + (decks.length === 1 ? " deck" : " decks") + " to deck.json.");
   }
 
@@ -783,7 +958,13 @@ function showDeckPage() {
       return;
     }
 
-    const fileText = await file.text();
+    let fileText;
+    try {
+      fileText = await file.text();
+    } catch {
+      showStatus("Could not read that file.", true);
+      return;
+    }
     const validation = parseAndValidateDeckFile(fileText);
     if (!validation.ok) {
       showStatus(validation.error, true);
@@ -792,15 +973,20 @@ function showDeckPage() {
 
     let importedDirectly = false;
     let directResult = null;
-    await withDecksLock((existingDecks) => {
-      if (existingDecks.length === 0) {
-        directResult = dedupeDeckTitles(validation.decks);
-        existingDecks.push(...directResult.decks);
-        importedDirectly = true;
-        return;
-      }
-      return false;
-    });
+    try {
+      await withDecksLock((existingDecks) => {
+        if (existingDecks.length === 0) {
+          directResult = dedupeDeckTitles(validation.decks);
+          existingDecks.push(...directResult.decks);
+          importedDirectly = true;
+          return;
+        }
+        return false;
+      });
+    } catch {
+      showStatus(STORAGE_ERROR_MESSAGE, true);
+      return;
+    }
     if (importedDirectly) {
       renderDeckTable();
       showStatus(formatImportSummary(directResult.importedCount, directResult.renamedCount, false));
@@ -810,16 +996,22 @@ function showDeckPage() {
     const existingDecks = loadDecks();
 
     pendingImportDecks = validation.decks;
-    choiceMessage.textContent =
-      "This browser has " +
-      existingDecks.length +
-      " deck(s). This file has " +
-      validation.decks.length +
-      " deck(s). Select Merge decks or Replace all decks.";
+    choiceMessage.textContent = formatImportChoiceMessage(
+      existingDecks.length,
+      validation.decks.length,
+    );
     choiceDialog.showModal();
   }
 
+  const loadDemoButton = document.getElementById("load-demo-button");
+
   async function handleLoadDemoClick() {
+    if (isLoadingDemo) {
+      return;
+    }
+    isLoadingDemo = true;
+    loadDemoButton.disabled = true;
+    loadDemoButton.textContent = "Loading…";
     try {
       const response = await fetch(DEMO_DECK_URL);
       if (!response.ok) {
@@ -831,14 +1023,26 @@ function showDeckPage() {
         showStatus(validation.error, true);
         return;
       }
+      let wasEmpty = false;
+      let loadedTitle = null;
       await withDecksLock((currentDecks) => {
+        wasEmpty = currentDecks.length === 0;
         const merged = mergeDeckLists(currentDecks, validation.decks);
+        loadedTitle = merged.decks[0]?.deck_title_name ?? null;
         currentDecks.splice(0, currentDecks.length, ...merged.decks);
       });
+      if (wasEmpty && loadedTitle) {
+        window.location.href = buildDeckUrl("study.html", loadedTitle);
+        return;
+      }
       renderDeckTable();
       showStatus("Loaded demo deck.");
     } catch {
       showStatus("Could not load the demo deck.", true);
+    } finally {
+      isLoadingDemo = false;
+      loadDemoButton.disabled = false;
+      loadDemoButton.textContent = "Try demo deck";
     }
   }
 
@@ -846,7 +1050,7 @@ function showDeckPage() {
   document.getElementById("deck-import-button").onclick = triggerImportPicker;
   document.getElementById("empty-import-button").onclick = triggerImportPicker;
   document.getElementById("deck-export-button").onclick = handleExportClick;
-  document.getElementById("load-demo-button").onclick = handleLoadDemoClick;
+  loadDemoButton.onclick = handleLoadDemoClick;
   fileInput.onchange = handleFileSelected;
 
   document.getElementById("import-merge-button").onclick = async function () {
@@ -858,10 +1062,15 @@ function showDeckPage() {
     pendingImportDecks = null;
     choiceDialog.close();
     let result = null;
-    await withDecksLock((currentDecks) => {
-      result = mergeDeckLists(currentDecks, toImport);
-      currentDecks.splice(0, currentDecks.length, ...result.decks);
-    });
+    try {
+      await withDecksLock((currentDecks) => {
+        result = mergeDeckLists(currentDecks, toImport);
+        currentDecks.splice(0, currentDecks.length, ...result.decks);
+      });
+    } catch {
+      showStatus(STORAGE_ERROR_MESSAGE, true);
+      return;
+    }
     renderDeckTable();
     showStatus(formatImportSummary(result.addedCount, result.renamedCount, true));
   };
@@ -872,13 +1081,32 @@ function showDeckPage() {
       return;
     }
     const toImport = pendingImportDecks;
+    const existingCount = loadDecks().length;
     pendingImportDecks = null;
     choiceDialog.close();
-    let result = null;
-    await withDecksLock((currentDecks) => {
-      result = dedupeDeckTitles(toImport);
-      currentDecks.splice(0, currentDecks.length, ...result.decks);
+    const confirmed = await confirmAction({
+      title: "Replace all decks",
+      message:
+        "Delete all " +
+        formatDeckCountLabel(existingCount) +
+        " and replace them with " +
+        formatDeckCountLabel(toImport.length) +
+        "? Export first if you need a backup.",
+      acceptLabel: "Replace all decks",
     });
+    if (!confirmed) {
+      return;
+    }
+    let result = null;
+    try {
+      await withDecksLock((currentDecks) => {
+        result = dedupeDeckTitles(toImport);
+        currentDecks.splice(0, currentDecks.length, ...result.decks);
+      });
+    } catch {
+      showStatus(STORAGE_ERROR_MESSAGE, true);
+      return;
+    }
     renderDeckTable();
     showStatus(formatImportSummary(result.importedCount, result.renamedCount, false));
   };
@@ -893,34 +1121,51 @@ function showDeckPage() {
   document.getElementById("import-cancel-button").onclick = cancelImportChoice;
   wireDialogDismiss(choiceDialog, cancelImportChoice);
 
+  newDeckNameInput.oninput = clearCreateDeckError;
+
   createDeckForm.onsubmit = async function (event) {
     event.preventDefault();
+    if (isCreatingDeck) {
+      return;
+    }
+    clearCreateDeckError();
     const title = newDeckNameInput.value.trim();
     if (!title) {
-      showStatus("Enter a deck name.", true);
+      showCreateDeckError("Enter a deck name.");
       return;
     }
 
     let created = false;
-    await withDecksLock((decks) => {
-      const alreadyExists = decks.some((deck) => deck.deck_title_name === title);
-      if (alreadyExists) {
-        return false;
-      }
-      decks.push({
-        deck_title_name: title,
-        deck_deadline_time: parseDateTimeLocal(newDeckDeadlineInput.value),
-        deck_card_list: [],
+    isCreatingDeck = true;
+    try {
+      await withDecksLock((decks) => {
+        const alreadyExists = decks.some((deck) => deck.deck_title_name === title);
+        if (alreadyExists) {
+          return false;
+        }
+        decks.push({
+          deck_title_name: title,
+          deck_deadline_time: parseDateTimeLocal(newDeckDeadlineInput.value),
+          deck_card_list: [],
+        });
+        created = true;
       });
-      created = true;
-    });
+    } catch {
+      showCreateDeckError(STORAGE_ERROR_MESSAGE);
+      return;
+    } finally {
+      isCreatingDeck = false;
+    }
     if (!created) {
-      showStatus('A deck named "' + title + '" already exists. Enter a different name.', true);
+      showCreateDeckError('A deck named "' + title + '" already exists. Enter a different name.');
       return;
     }
     window.location.href = buildDeckUrl("deck.html", title);
   };
 
+  if (loadDecks().length === 0) {
+    createDeckPanel.open = true;
+  }
   renderDeckTable();
   subscribeToRefresh({
     onRefresh: renderDeckTable,
@@ -945,27 +1190,29 @@ function showDeckPage() {
 function runDeckEditorPage() {
   let decks = loadDecks();
   let selectedDeckName = new URLSearchParams(location.search).get("selected_deck_name");
-  let deckIndex = decks.findIndex((deck) => deck.deck_title_name === selectedDeckName);
+  const initialDeckIndex = decks.findIndex((deck) => deck.deck_title_name === selectedDeckName);
 
-  if (deckIndex === -1) {
+  if (initialDeckIndex === -1) {
     window.location.href = DECKS_PAGE_URL;
     return;
   }
 
-  let deck = decks[deckIndex];
+  let deck = decks[initialDeckIndex];
   const heading = document.getElementById("edit-deck-heading");
   const summary = document.getElementById("edit-deck-summary");
   const statusBox = document.getElementById("deck-edit-status");
   const statusText = document.getElementById("deck-edit-status-text");
   const dismissEditStatusButton = document.getElementById("dismiss-edit-status-button");
-  const navStudyItem = document.getElementById("deck-nav-study-item");
-  const navStudyLink = document.getElementById("deck-nav-study-link");
   const studyButton = document.getElementById("deck-study-button");
   const titleInput = document.getElementById("edit-deck-title");
   const deadlineInput = document.getElementById("edit-deck-deadline");
+  const clearDeadlineButton = document.getElementById("clear-deadline-button");
+  const editDeckError = document.getElementById("edit-deck-error");
+  const cardFormSection = document.getElementById("card-form-section");
   const cardFormHeading = document.getElementById("card-form-heading");
   const questionInput = document.getElementById("card-question-input");
   const answerInput = document.getElementById("card-answer-input");
+  const cardFormError = document.getElementById("card-form-error");
   const cardSubmitButton = document.getElementById("card-form-submit");
   const cardCancelButton = document.getElementById("card-form-cancel");
   const resetProgressButton = document.getElementById("reset-progress-button");
@@ -974,10 +1221,36 @@ function runDeckEditorPage() {
   const cardTemplate = document.getElementById("card-item-template");
 
   let editingCardIndex = null;
+  let isSavingDeckSettings = false;
+  let isSavingCard = false;
+
+  function clearEditDeckError() {
+    editDeckError.hidden = true;
+    editDeckError.textContent = "";
+  }
+
+  function showEditDeckError(message) {
+    editDeckError.textContent = message;
+    editDeckError.hidden = false;
+    titleInput.focus();
+  }
+
+  function clearCardFormError() {
+    cardFormError.hidden = true;
+    cardFormError.textContent = "";
+  }
+
+  function showCardFormError(message, focusTarget) {
+    cardFormError.textContent = message;
+    cardFormError.hidden = false;
+    if (focusTarget) {
+      focusTarget.focus();
+    }
+  }
 
   function resetEditorStatus() {
     statusBox.dataset.state = "idle";
-    statusText.textContent = "Cram saves decks in browser storage.";
+    statusText.textContent = "Changes save automatically.";
     dismissEditStatusButton.hidden = true;
   }
 
@@ -989,13 +1262,31 @@ function runDeckEditorPage() {
 
   dismissEditStatusButton.onclick = resetEditorStatus;
 
+  function syncEditingHighlight() {
+    if (editingCardIndex === null) {
+      delete cardFormSection.dataset.state;
+    } else {
+      cardFormSection.dataset.state = "editing";
+    }
+    const items = cardList.children;
+    for (let i = 0; i < items.length; i += 1) {
+      if (i === editingCardIndex) {
+        items[i].dataset.editing = "true";
+      } else {
+        delete items[i].dataset.editing;
+      }
+    }
+  }
+
   function resetCardForm() {
     editingCardIndex = null;
+    clearCardFormError();
     cardFormHeading.textContent = "Add card";
     cardSubmitButton.textContent = "Add card";
     cardCancelButton.hidden = true;
     questionInput.value = "";
     answerInput.value = "";
+    syncEditingHighlight();
   }
 
   function syncDeckHeader() {
@@ -1015,12 +1306,14 @@ function runDeckEditorPage() {
       " ready · Deadline: " +
       formatDeadlineLabel(deck, now);
 
-    navStudyLink.href = studyUrl;
-    navStudyItem.hidden = readyCount === 0;
     studyButton.href = studyUrl;
     studyButton.hidden = readyCount === 0;
     const hasProgress = deck.deck_card_list.some((card) => Boolean(card.next_study_time || card.card_interval_duration));
     resetProgressButton.disabled = !hasProgress;
+    resetProgressButton.title = hasProgress ? "" : "No study progress to reset yet.";
+    const hasDeadline = Boolean(deck.deck_deadline_time);
+    clearDeadlineButton.disabled = !hasDeadline;
+    clearDeadlineButton.title = hasDeadline ? "" : "No deadline is set.";
   }
 
   function renderCardList() {
@@ -1046,6 +1339,7 @@ function runDeckEditorPage() {
         cardCancelButton.hidden = false;
         questionInput.value = card.card_question_text;
         answerInput.value = card.card_answer_text;
+        syncEditingHighlight();
         questionInput.focus();
         questionInput.scrollIntoView({ behavior: "smooth", block: "center" });
       };
@@ -1062,24 +1356,28 @@ function runDeckEditorPage() {
         const targetQuestion = card.card_question_text;
         const targetAnswer = card.card_answer_text;
         let deletedIndex = -1;
-        await withDecksLock((latestDecks) => {
-          const currentIndex = latestDecks.findIndex((item) => item.deck_title_name === selectedDeckName);
-          if (currentIndex === -1) {
-            return false;
-          }
-          const cardListData = latestDecks[currentIndex].deck_card_list;
-          const matchIndex = cardListData.findIndex(
-            (item) => item.card_question_text === targetQuestion && item.card_answer_text === targetAnswer,
-          );
-          if (matchIndex === -1) {
-            return false;
-          }
-          cardListData.splice(matchIndex, 1);
-          deletedIndex = matchIndex;
-          decks = latestDecks;
-          deckIndex = currentIndex;
-          deck = latestDecks[currentIndex];
-        });
+        try {
+          await withDecksLock((latestDecks) => {
+            const currentIndex = latestDecks.findIndex((item) => item.deck_title_name === selectedDeckName);
+            if (currentIndex === -1) {
+              return false;
+            }
+            const cardListData = latestDecks[currentIndex].deck_card_list;
+            const matchIndex = cardListData.findIndex(
+              (item) => item.card_question_text === targetQuestion && item.card_answer_text === targetAnswer,
+            );
+            if (matchIndex === -1) {
+              return false;
+            }
+            cardListData.splice(matchIndex, 1);
+            deletedIndex = matchIndex;
+            decks = latestDecks;
+            deck = latestDecks[currentIndex];
+          });
+        } catch {
+          showEditorStatus(STORAGE_ERROR_MESSAGE, true);
+          return;
+        }
         if (deletedIndex === -1) {
           syncDeckHeader();
           renderCardList();
@@ -1099,44 +1397,59 @@ function runDeckEditorPage() {
     });
 
     cardList.replaceChildren(...items);
+    syncEditingHighlight();
   }
 
   titleInput.value = deck.deck_title_name;
   deadlineInput.value = deck.deck_deadline_time ? formatDateTimeLocal(deck.deck_deadline_time) : "";
+  titleInput.oninput = clearEditDeckError;
+  questionInput.oninput = clearCardFormError;
+  answerInput.oninput = clearCardFormError;
 
   document.getElementById("edit-deck-form").onsubmit = async function (event) {
     event.preventDefault();
+    if (isSavingDeckSettings) {
+      return;
+    }
+    clearEditDeckError();
     const nextTitle = titleInput.value.trim();
     if (!nextTitle) {
-      showEditorStatus("Deck name cannot be empty.", true);
+      showEditDeckError("Enter a deck name.");
       return;
     }
 
     let duplicate = false;
     let missing = false;
-    await withDecksLock((latestDecks) => {
-      const currentIndex = latestDecks.findIndex((item) => item.deck_title_name === selectedDeckName);
-      if (currentIndex === -1) {
-        missing = true;
-        return false;
-      }
-      if (latestDecks.some((other, index) => index !== currentIndex && other.deck_title_name === nextTitle)) {
-        duplicate = true;
-        return false;
-      }
-      latestDecks[currentIndex].deck_title_name = nextTitle;
-      latestDecks[currentIndex].deck_deadline_time = parseDateTimeLocal(deadlineInput.value);
-      decks = latestDecks;
-      deckIndex = currentIndex;
-      deck = latestDecks[currentIndex];
-      selectedDeckName = nextTitle;
-    });
+    isSavingDeckSettings = true;
+    try {
+      await withDecksLock((latestDecks) => {
+        const currentIndex = latestDecks.findIndex((item) => item.deck_title_name === selectedDeckName);
+        if (currentIndex === -1) {
+          missing = true;
+          return false;
+        }
+        if (latestDecks.some((other, index) => index !== currentIndex && other.deck_title_name === nextTitle)) {
+          duplicate = true;
+          return false;
+        }
+        latestDecks[currentIndex].deck_title_name = nextTitle;
+        latestDecks[currentIndex].deck_deadline_time = parseDateTimeLocal(deadlineInput.value);
+        decks = latestDecks;
+        deck = latestDecks[currentIndex];
+        selectedDeckName = nextTitle;
+      });
+    } catch {
+      showEditDeckError(STORAGE_ERROR_MESSAGE);
+      return;
+    } finally {
+      isSavingDeckSettings = false;
+    }
     if (missing) {
       window.location.href = DECKS_PAGE_URL;
       return;
     }
     if (duplicate) {
-      showEditorStatus('Another deck is already named "' + nextTitle + '".', true);
+      showEditDeckError('Another deck is already named "' + nextTitle + '". Enter a different name.');
       return;
     }
     history.replaceState(null, "", buildDeckUrl("deck.html", nextTitle));
@@ -1144,20 +1457,32 @@ function runDeckEditorPage() {
     showEditorStatus("Saved deck settings.");
   };
 
-  document.getElementById("clear-deadline-button").onclick = async function () {
+  clearDeadlineButton.onclick = async function () {
+    if (!deck.deck_deadline_time) {
+      return;
+    }
+    const hasUnsavedTitle = titleInput.value.trim() !== deck.deck_title_name;
+    try {
+      await withDecksLock((latestDecks) => {
+        const currentIndex = latestDecks.findIndex((item) => item.deck_title_name === selectedDeckName);
+        if (currentIndex === -1) {
+          return false;
+        }
+        latestDecks[currentIndex].deck_deadline_time = null;
+        decks = latestDecks;
+        deck = latestDecks[currentIndex];
+      });
+    } catch {
+      showEditorStatus(STORAGE_ERROR_MESSAGE, true);
+      return;
+    }
     deadlineInput.value = "";
-    await withDecksLock((latestDecks) => {
-      const currentIndex = latestDecks.findIndex((item) => item.deck_title_name === selectedDeckName);
-      if (currentIndex === -1) {
-        return false;
-      }
-      latestDecks[currentIndex].deck_deadline_time = null;
-      decks = latestDecks;
-      deckIndex = currentIndex;
-      deck = latestDecks[currentIndex];
-    });
     syncDeckHeader();
-    showEditorStatus("Cleared deadline.");
+    showEditorStatus(
+      hasUnsavedTitle
+        ? "Cleared deadline. Save settings to keep name changes."
+        : "Cleared deadline.",
+    );
   };
 
   resetProgressButton.onclick = async function () {
@@ -1170,21 +1495,25 @@ function runDeckEditorPage() {
     if (!confirmed) {
       return;
     }
-    await withDecksLock((latestDecks) => {
-      const currentIndex = latestDecks.findIndex((item) => item.deck_title_name === selectedDeckName);
-      if (currentIndex === -1) {
-        return false;
-      }
-      latestDecks[currentIndex].deck_card_list = latestDecks[currentIndex].deck_card_list.map((card) => ({
-        card_question_text: card.card_question_text,
-        card_answer_text: card.card_answer_text,
-        card_interval_duration: null,
-        next_study_time: null,
-      }));
-      decks = latestDecks;
-      deckIndex = currentIndex;
-      deck = latestDecks[currentIndex];
-    });
+    try {
+      await withDecksLock((latestDecks) => {
+        const currentIndex = latestDecks.findIndex((item) => item.deck_title_name === selectedDeckName);
+        if (currentIndex === -1) {
+          return false;
+        }
+        latestDecks[currentIndex].deck_card_list = latestDecks[currentIndex].deck_card_list.map((card) => ({
+          card_question_text: card.card_question_text,
+          card_answer_text: card.card_answer_text,
+          card_interval_duration: null,
+          next_study_time: null,
+        }));
+        decks = latestDecks;
+        deck = latestDecks[currentIndex];
+      });
+    } catch {
+      showEditorStatus(STORAGE_ERROR_MESSAGE, true);
+      return;
+    }
     syncDeckHeader();
     renderCardList();
     showEditorStatus("Reset progress for " + cardLabel + ".");
@@ -1200,47 +1529,68 @@ function runDeckEditorPage() {
     if (!confirmed) {
       return;
     }
-    await withDecksLock((latestDecks) => {
-      const currentIndex = latestDecks.findIndex((item) => item.deck_title_name === selectedDeckName);
-      if (currentIndex === -1) {
-        return false;
-      }
-      latestDecks.splice(currentIndex, 1);
-    });
+    try {
+      await withDecksLock((latestDecks) => {
+        const currentIndex = latestDecks.findIndex((item) => item.deck_title_name === selectedDeckName);
+        if (currentIndex === -1) {
+          return false;
+        }
+        latestDecks.splice(currentIndex, 1);
+      });
+    } catch {
+      showEditorStatus(STORAGE_ERROR_MESSAGE, true);
+      return;
+    }
     window.location.href = DECKS_PAGE_URL;
   };
 
-  document.getElementById("card-form").onsubmit = async function (event) {
+  const cardForm = document.getElementById("card-form");
+  bindCtrlEnterSubmit(cardForm, [questionInput, answerInput]);
+  cardForm.onsubmit = async function (event) {
     event.preventDefault();
+    if (isSavingCard) {
+      return;
+    }
+    clearCardFormError();
     const question = questionInput.value.trim();
     const answer = answerInput.value.trim();
     if (!question || !answer) {
-      showEditorStatus("Enter both a question and an answer.", true);
+      showCardFormError(
+        "Enter both a question and an answer.",
+        !question ? questionInput : answerInput,
+      );
       return;
     }
 
     const wasEditing = editingCardIndex !== null;
-    await withDecksLock((latestDecks) => {
-      const currentIndex = latestDecks.findIndex((item) => item.deck_title_name === selectedDeckName);
-      if (currentIndex === -1) {
-        return false;
-      }
-      const targetDeck = latestDecks[currentIndex];
-      if (editingCardIndex === null || !targetDeck.deck_card_list[editingCardIndex]) {
-        targetDeck.deck_card_list.push({
-          card_question_text: question,
-          card_answer_text: answer,
-          card_interval_duration: null,
-          next_study_time: null,
-        });
-      } else {
-        targetDeck.deck_card_list[editingCardIndex].card_question_text = question;
-        targetDeck.deck_card_list[editingCardIndex].card_answer_text = answer;
-      }
-      decks = latestDecks;
-      deckIndex = currentIndex;
-      deck = targetDeck;
-    });
+    isSavingCard = true;
+    try {
+      await withDecksLock((latestDecks) => {
+        const currentIndex = latestDecks.findIndex((item) => item.deck_title_name === selectedDeckName);
+        if (currentIndex === -1) {
+          return false;
+        }
+        const targetDeck = latestDecks[currentIndex];
+        if (editingCardIndex === null || !targetDeck.deck_card_list[editingCardIndex]) {
+          targetDeck.deck_card_list.push({
+            card_question_text: question,
+            card_answer_text: answer,
+            card_interval_duration: null,
+            next_study_time: null,
+          });
+        } else {
+          targetDeck.deck_card_list[editingCardIndex].card_question_text = question;
+          targetDeck.deck_card_list[editingCardIndex].card_answer_text = answer;
+        }
+        decks = latestDecks;
+        deck = targetDeck;
+      });
+    } catch {
+      showCardFormError(STORAGE_ERROR_MESSAGE, questionInput);
+      return;
+    } finally {
+      isSavingCard = false;
+    }
     showEditorStatus(wasEditing ? "Saved card." : "Added card.");
     resetCardForm();
     syncDeckHeader();
@@ -1273,7 +1623,6 @@ function runDeckEditorPage() {
       const latestDeck = latestDecks[latestIndex];
       const cardsChanged = JSON.stringify(latestDeck.deck_card_list) !== JSON.stringify(deck.deck_card_list);
       decks = latestDecks;
-      deckIndex = latestIndex;
       deck = latestDeck;
       if (document.activeElement !== titleInput) {
         titleInput.value = deck.deck_title_name;
@@ -1295,6 +1644,9 @@ function runDeckEditorPage() {
 
   syncDeckHeader();
   renderCardList();
+  if (deck.deck_card_list.length === 0) {
+    questionInput.focus();
+  }
   subscribeToRefresh({
     onRefresh: refreshEditorPage,
     getNextTriggerTime: function (now) {
@@ -1323,7 +1675,12 @@ function runStudyPage() {
   const completeSection = document.getElementById("study-complete-section");
   const completeHeading = document.getElementById("study-complete-heading");
   const completeSummary = document.getElementById("study-complete-summary");
+  const completeNextDeckLink = document.getElementById("complete-next-deck-link");
+  const calendarButton = document.getElementById("study-calendar-button");
   const progressText = document.getElementById("study-progress-text");
+  const progressBar = document.getElementById("study-progress-bar");
+  const undoButton = document.getElementById("study-undo-button");
+  const completeUndoButton = document.getElementById("study-complete-undo-button");
   const editCardButton = document.getElementById("study-edit-card-button");
   const editCardDialog = document.getElementById("study-edit-card-dialog");
   const editCardForm = document.getElementById("study-edit-card-form");
@@ -1340,6 +1697,8 @@ function runStudyPage() {
   const gradeControls = document.getElementById("study-grade-controls");
   const wrongButton = document.getElementById("wrong-answer-button");
   const correctButton = document.getElementById("correct-answer-button");
+  const studyFeedback = document.getElementById("study-feedback");
+  const studyStatusError = document.getElementById("study-status-error");
   const shortcutHint = document.getElementById("study-shortcut-hint");
 
   document.title = selectedDeck.deck_title_name + " — Study — Cram";
@@ -1350,40 +1709,89 @@ function runStudyPage() {
   const studyQueue = dueCards.concat(newCards);
 
   let reviewedCount = 0;
+  let passedCount = 0;
   let isFinished = false;
   let isGrading = false;
+  let isSavingEditDialog = false;
+  let hasRenderedCard = false;
+  let lastUndo = null;
+  let nextReminderTime = null;
+
+  function showStudyFeedback(message, state = "idle") {
+    studyFeedback.textContent = message;
+    studyFeedback.dataset.state = state;
+  }
+
+  function clearStudyError() {
+    studyStatusError.hidden = true;
+    studyStatusError.textContent = "";
+  }
+
+  function showStudyError(message) {
+    studyStatusError.textContent = message;
+    studyStatusError.hidden = false;
+  }
+
+  function syncUndoControls() {
+    undoButton.disabled = lastUndo === null;
+    undoButton.title = lastUndo === null
+      ? "No graded card to undo yet."
+      : "Undo the last card grade (Z).";
+    completeUndoButton.hidden = lastUndo === null;
+  }
 
   function showCompleteScreen() {
     isFinished = true;
     cardSection.hidden = true;
     completeSection.hidden = false;
 
-    const { futureCards } = partitionDeckCards(selectedDeck.deck_card_list, Date.now());
+    const currentTime = Date.now();
+    const nextReady = findNextReadyDeck(decks, selectedDeckName, currentTime);
+    if (nextReady) {
+      completeNextDeckLink.href = buildDeckUrl("study.html", nextReady.deck.deck_title_name);
+      completeNextDeckLink.textContent = "Study " + nextReady.deck.deck_title_name + " (" + nextReady.readyCount + " ready)";
+      completeNextDeckLink.hidden = false;
+    } else {
+      completeNextDeckLink.hidden = true;
+    }
+
+    const { futureCards } = partitionDeckCards(selectedDeck.deck_card_list, currentTime);
     if (selectedDeck.deck_card_list.length === 0) {
+      nextReminderTime = null;
+      calendarButton.hidden = true;
       completeHeading.textContent = "No cards in deck";
       completeSummary.textContent = "This deck has no cards. Add cards in Edit deck.";
+      syncUndoControls();
       return;
     }
 
-    const nextPart = futureCards.length > 0
-      ? " Next review: " + formatShortDateTime(futureCards[0].next_study_time) + "."
-      : "";
+    const nextStudyTime = futureCards.length > 0 ? futureCards[0].next_study_time : null;
+    if (nextStudyTime && nextStudyTime > currentTime) {
+      if (nextReminderTime !== nextStudyTime) {
+        calendarButton.textContent = "Add reminder (.ics)";
+      }
+      nextReminderTime = nextStudyTime;
+      calendarButton.hidden = false;
+    } else {
+      nextReminderTime = null;
+      calendarButton.hidden = true;
+    }
 
+    syncUndoControls();
     if (reviewedCount === 0) {
       completeHeading.textContent = "All cards studied";
-      completeSummary.textContent = "No cards are ready now." + nextPart;
+      completeSummary.textContent = "No cards are ready now." + formatNextReviewPart(nextStudyTime, currentTime);
       return;
     }
 
     completeHeading.textContent = "Session complete";
-    completeSummary.textContent =
-      "You completed " +
-      reviewedCount +
-      (reviewedCount === 1 ? " review" : " reviews") +
-      " in " +
-      selectedDeck.deck_title_name +
-      "." +
-      nextPart;
+    completeSummary.textContent = formatStudyCompleteSummary(
+      selectedDeck.deck_title_name,
+      passedCount,
+      reviewedCount,
+      nextStudyTime,
+      currentTime,
+    );
   }
 
   if (studyQueue.length === 0) {
@@ -1410,24 +1818,34 @@ function runStudyPage() {
     return cardList.findIndex((card) => isSameCard(card, targetCard));
   }
 
+  function syncProgressDisplay() {
+    const sessionTotal = passedCount + activeGroup.length + waitingQueue.length;
+    progressText.textContent =
+      passedCount + " passed · " + activeGroup.length + " active · " + waitingQueue.length + " waiting";
+    progressBar.max = Math.max(1, sessionTotal);
+    progressBar.value = passedCount;
+  }
+
   function updateStudyProgressAndPreview(now) {
     if (isFinished || activeGroup.length === 0) {
       return;
     }
     const activeCard = activeGroup[0];
     const previewIntervalMs = computeNextIntervalMs(activeCard, selectedDeck, now);
-    progressText.textContent = activeGroup.length + " active · " + waitingQueue.length + " waiting";
+    syncProgressDisplay();
     correctButton.textContent = "Pass · " + formatDuration(previewIntervalMs) + " (2)";
   }
 
   function syncAnswerControls() {
     const isOpen = answerPanel.open;
-    answerSummary.textContent = isOpen ? "Answer" : "Show answer";
+    const undoSuffix = lastUndo ? ", or Z to undo." : ".";
+    answerSummary.textContent = isOpen ? "Answer" : "Answer (hidden)";
     showAnswerButton.hidden = isOpen;
     gradeControls.hidden = !isOpen;
     shortcutHint.textContent = isOpen
-      ? "Press 1 to fail, 2 to pass, or E to edit."
-      : "Press Space to show answer, or E to edit.";
+      ? "Press 1 to fail, 2 to pass, E to edit" + undoSuffix
+      : "Press Space to show answer, E to edit" + undoSuffix;
+    syncUndoControls();
   }
 
   function closeEditCardDialog() {
@@ -1455,13 +1873,20 @@ function runStudyPage() {
     const activeCard = activeGroup[0];
     const previewIntervalMs = computeNextIntervalMs(activeCard, selectedDeck, Date.now());
 
-    progressText.textContent = activeGroup.length + " active · " + waitingQueue.length + " waiting";
+    clearStudyError();
+    syncProgressDisplay();
     renderCardText(questionText, activeCard.card_question_text);
     renderCardText(answerText, activeCard.card_answer_text);
     wrongButton.textContent = "Fail · Again (1)";
     correctButton.textContent = "Pass · " + formatDuration(previewIntervalMs) + " (2)";
     answerPanel.open = false;
     cardStage.scrollTop = 0;
+    if (hasRenderedCard) {
+      delete cardStage.dataset.transition;
+      void cardStage.offsetWidth;
+      cardStage.dataset.transition = "enter";
+    }
+    hasRenderedCard = true;
     syncAnswerControls();
   }
 
@@ -1504,19 +1929,35 @@ function runStudyPage() {
     const activeCard = activeGroup[0];
     const answerTime = Date.now();
     const nextIntervalMs = computeNextIntervalMs(activeCard, selectedDeck, answerTime);
+    const updatedCard = {
+      card_question_text: activeCard.card_question_text,
+      card_answer_text: activeCard.card_answer_text,
+      card_interval_duration: nextIntervalMs,
+      next_study_time: answerTime + nextIntervalMs,
+    };
+    const undoSnapshot = {
+      previousCard: { ...activeCard },
+      gradedCard: updatedCard,
+      activeGroup: [...activeGroup],
+      waitingQueue: [...waitingQueue],
+      reviewedCount,
+      passedCount,
+    };
 
     isGrading = true;
+    clearStudyError();
     try {
-      await updateCurrentCard({
-        card_question_text: activeCard.card_question_text,
-        card_answer_text: activeCard.card_answer_text,
-        card_interval_duration: nextIntervalMs,
-        next_study_time: answerTime + nextIntervalMs,
-      });
+      await updateCurrentCard(updatedCard);
+    } catch {
+      showStudyError(STORAGE_ERROR_MESSAGE);
+      return;
     } finally {
       isGrading = false;
     }
+    lastUndo = undoSnapshot;
     reviewedCount += 1;
+    passedCount += 1;
+    showStudyFeedback("Passed · next in " + formatDuration(nextIntervalMs), "pass");
     removeActiveAndAdvance();
   }
 
@@ -1531,23 +1972,114 @@ function runStudyPage() {
       card_interval_duration: null,
       next_study_time: null,
     };
+    const undoSnapshot = {
+      previousCard: { ...activeCard },
+      gradedCard: resetCard,
+      activeGroup: [...activeGroup],
+      waitingQueue: [...waitingQueue],
+      reviewedCount,
+      passedCount,
+    };
 
     isGrading = true;
+    clearStudyError();
     try {
       await updateCurrentCard(resetCard);
+    } catch {
+      showStudyError(STORAGE_ERROR_MESSAGE);
+      return;
     } finally {
       isGrading = false;
     }
+    lastUndo = undoSnapshot;
     reviewedCount += 1;
     activeGroup.shift();
     activeGroup.push(resetCard);
+    const cardsAhead = activeGroup.length - 1;
+    showStudyFeedback(
+      cardsAhead === 0
+        ? "Failed · review again now"
+        : "Failed · back after " + formatCardCountLabel(cardsAhead),
+      "fail",
+    );
     advanceQueue();
   }
 
+  async function handleUndoLastGrade() {
+    if (!lastUndo || isGrading) {
+      return;
+    }
+    const snapshot = lastUndo;
+    let restored = false;
+    isGrading = true;
+    clearStudyError();
+    try {
+      await withDecksLock((latestDecks) => {
+        const targetDeck = latestDecks.find((deck) => deck.deck_title_name === selectedDeckName);
+        if (!targetDeck) {
+          return false;
+        }
+        restored = restoreUndoInDeckCards(targetDeck.deck_card_list, snapshot);
+        if (!restored) {
+          return false;
+        }
+        decks = latestDecks;
+        selectedDeck = targetDeck;
+      });
+    } catch {
+      showStudyError(STORAGE_ERROR_MESSAGE);
+      return;
+    } finally {
+      isGrading = false;
+    }
+    lastUndo = null;
+    if (!restored) {
+      syncUndoControls();
+      return;
+    }
+    const restoredCard = { ...snapshot.previousCard };
+    const nextActive = snapshot.activeGroup.map((card, index) => (index === 0 ? restoredCard : card));
+    activeGroup.splice(0, activeGroup.length, ...nextActive);
+    waitingQueue.splice(0, waitingQueue.length, ...snapshot.waitingQueue);
+    reviewedCount = snapshot.reviewedCount;
+    passedCount = snapshot.passedCount;
+    isFinished = false;
+    completeSection.hidden = true;
+    cardSection.hidden = false;
+    showStudyFeedback("Undid last review.");
+    renderCurrentCard();
+    answerPanel.open = true;
+    syncAnswerControls();
+  }
+
+  cardStage.addEventListener("animationend", function () {
+    delete cardStage.dataset.transition;
+  });
   answerPanel.addEventListener("toggle", syncAnswerControls);
+  undoButton.onclick = handleUndoLastGrade;
+  completeUndoButton.onclick = handleUndoLastGrade;
+  calendarButton.onclick = function () {
+    if (!nextReminderTime) {
+      return;
+    }
+    const ics = buildReminderIcs(selectedDeck.deck_title_name, nextReminderTime, window.location.href);
+    const usedAndroid = downloadTextFile(ics, "cram-reminder.ics", "text/calendar;charset=utf-8", "study-export-link");
+    calendarButton.textContent = usedAndroid ? "Opened save dialog" : "Reminder saved (.ics)";
+  };
   editCardButton.onclick = openEditCardDialog;
   editCancelButton.onclick = closeEditCardDialog;
+  editQuestionInput.oninput = function () {
+    editErrorText.hidden = true;
+    editErrorText.textContent = "";
+  };
+  editAnswerInput.oninput = function () {
+    editErrorText.hidden = true;
+    editErrorText.textContent = "";
+  };
   editDeleteButton.onclick = async function () {
+    if (isSavingEditDialog) {
+      return;
+    }
     const confirmed = await confirmAction({
       title: "Delete card",
       message: 'Delete this card from "' + selectedDeck.deck_title_name + '"? This removes the card from browser storage.',
@@ -1557,29 +2089,45 @@ function runStudyPage() {
       return;
     }
     const activeCard = activeGroup[0];
-    await withDecksLock((latestDecks) => {
-      const targetDeck = latestDecks.find((deck) => deck.deck_title_name === selectedDeckName);
-      if (!targetDeck) {
-        return false;
-      }
-      const cardIndex = findCardIndex(targetDeck.deck_card_list, activeCard);
-      if (cardIndex !== -1) {
-        targetDeck.deck_card_list.splice(cardIndex, 1);
-      }
-      decks = latestDecks;
-      selectedDeck = targetDeck;
-    });
+    isSavingEditDialog = true;
+    try {
+      await withDecksLock((latestDecks) => {
+        const targetDeck = latestDecks.find((deck) => deck.deck_title_name === selectedDeckName);
+        if (!targetDeck) {
+          return false;
+        }
+        const cardIndex = findCardIndex(targetDeck.deck_card_list, activeCard);
+        if (cardIndex !== -1) {
+          targetDeck.deck_card_list.splice(cardIndex, 1);
+        }
+        decks = latestDecks;
+        selectedDeck = targetDeck;
+      });
+    } catch {
+      editErrorText.textContent = STORAGE_ERROR_MESSAGE;
+      editErrorText.hidden = false;
+      return;
+    } finally {
+      isSavingEditDialog = false;
+    }
+    lastUndo = null;
+    showStudyFeedback("");
     closeEditCardDialog();
     removeActiveAndAdvance();
   };
   wireDialogDismiss(editCardDialog, closeEditCardDialog);
+  bindCtrlEnterSubmit(editCardForm, [editQuestionInput, editAnswerInput]);
   editCardForm.onsubmit = async function (event) {
     event.preventDefault();
+    if (isSavingEditDialog) {
+      return;
+    }
     const nextQuestion = editQuestionInput.value.trim();
     const nextAnswer = editAnswerInput.value.trim();
     if (!nextQuestion || !nextAnswer) {
       editErrorText.textContent = "Enter both a question and an answer.";
       editErrorText.hidden = false;
+      (!nextQuestion ? editQuestionInput : editAnswerInput).focus();
       return;
     }
     const activeCard = activeGroup[0];
@@ -1587,24 +2135,36 @@ function runStudyPage() {
       card_question_text: activeCard.card_question_text,
       card_answer_text: activeCard.card_answer_text,
     };
+    isSavingEditDialog = true;
+    try {
+      await withDecksLock((latestDecks) => {
+        const targetDeck = latestDecks.find((deck) => deck.deck_title_name === selectedDeckName);
+        if (!targetDeck) {
+          return false;
+        }
+        const cardIndex = findCardIndex(targetDeck.deck_card_list, previousCard);
+        if (cardIndex !== -1) {
+          targetDeck.deck_card_list[cardIndex].card_question_text = nextQuestion;
+          targetDeck.deck_card_list[cardIndex].card_answer_text = nextAnswer;
+        }
+        decks = latestDecks;
+        selectedDeck = targetDeck;
+      });
+    } catch {
+      editErrorText.textContent = STORAGE_ERROR_MESSAGE;
+      editErrorText.hidden = false;
+      return;
+    } finally {
+      isSavingEditDialog = false;
+    }
     activeCard.card_question_text = nextQuestion;
     activeCard.card_answer_text = nextAnswer;
-    await withDecksLock((latestDecks) => {
-      const targetDeck = latestDecks.find((deck) => deck.deck_title_name === selectedDeckName);
-      if (!targetDeck) {
-        return false;
-      }
-      const cardIndex = findCardIndex(targetDeck.deck_card_list, previousCard);
-      if (cardIndex !== -1) {
-        targetDeck.deck_card_list[cardIndex].card_question_text = nextQuestion;
-        targetDeck.deck_card_list[cardIndex].card_answer_text = nextAnswer;
-      }
-      decks = latestDecks;
-      selectedDeck = targetDeck;
-    });
+    lastUndo = null;
+    showStudyFeedback("");
     renderCardText(questionText, nextQuestion);
     renderCardText(answerText, nextAnswer);
     closeEditCardDialog();
+    syncUndoControls();
   };
   showAnswerButton.onclick = function () {
     answerPanel.open = true;
@@ -1616,7 +2176,6 @@ function runStudyPage() {
   document.addEventListener("keydown", function (event) {
     const confirmDialog = document.getElementById("confirm-dialog");
     if (
-      isFinished ||
       editCardDialog.open ||
       confirmDialog?.open ||
       event.ctrlKey ||
@@ -1627,6 +2186,14 @@ function runStudyPage() {
       return;
     }
     if (event.target instanceof Element && event.target.closest("input, textarea, select, button, a")) {
+      return;
+    }
+    if ((event.key === "z" || event.key === "Z") && lastUndo) {
+      event.preventDefault();
+      handleUndoLastGrade();
+      return;
+    }
+    if (isFinished) {
       return;
     }
     if (event.key === "e" || event.key === "E") {
@@ -1663,6 +2230,20 @@ function runStudyPage() {
     }
     decks = latestDecks;
     selectedDeck = latestDeck;
+
+    if (lastUndo) {
+      const stillExists = selectedDeck.deck_card_list.some(
+        (card) =>
+          card.card_question_text === lastUndo.gradedCard.card_question_text &&
+          card.card_answer_text === lastUndo.gradedCard.card_answer_text &&
+          card.next_study_time === lastUndo.gradedCard.next_study_time &&
+          card.card_interval_duration === lastUndo.gradedCard.card_interval_duration,
+      );
+      if (!stillExists) {
+        lastUndo = null;
+      }
+    }
+    syncUndoControls();
 
     const currentTime = Date.now();
     const { dueCards: latestDue, newCards: latestNew } = partitionDeckCards(
@@ -1714,6 +2295,7 @@ function runStudyPage() {
     }
     if (!previousActive || !isSameCard(previousActive, activeGroup[0])) {
       closeEditCardDialog();
+      showStudyFeedback("");
       renderCurrentCard();
       return;
     }
