@@ -251,7 +251,6 @@ article, details, #empty-decks-state, #deck-table-container, #card-form-section 
   border-radius: var(--radius);
   box-shadow: var(--shadow-card);
 }
-/* Home editorial layout */
 .home-layout {
   display: grid;
   gap: var(--s-5);
@@ -721,7 +720,6 @@ button:where([type="button"]):not(:where(#load-demo-button, #correct-answer-butt
   border-color: var(--vermilion-hover);
 }
 
-/* Destructive triggers stay quiet at rest so primary actions lead */
 [data-cell-field="delete-button"],
 [data-card-field="delete-button"],
 #reset-progress-button,
@@ -741,7 +739,6 @@ button:where([type="button"]):not(:where(#load-demo-button, #correct-answer-butt
 #study-edit-delete:disabled {
   color: var(--muted);
 }
-/* Keep nav action buttons styled like sibling nav links */
 button.nav-action {
   background: transparent;
   border: 0;
@@ -919,7 +916,6 @@ body:has(#study-card-section:not([hidden])) main {
 }
 #study-question-card p { margin: 0; min-width: 0; width: 100%; }
 
-/* Hide closed answer panel so Show answer is the single action */
 #card-answer-panel:not([open]) {
   display: none;
 }

@@ -49,7 +49,6 @@ function postSyncMessage(type) {
     channel.postMessage({ type, timestamp: Date.now(), senderId: TAB_SYNC_ID });
     channel.close();
   } catch {
-    // Ignore environments where BroadcastChannel is restricted.
   }
 }
 
@@ -941,7 +940,6 @@ function showDeckPage() {
     try {
       localStorage.setItem(LAST_EXPORT_KEY, String(Date.now()));
     } catch {
-      // Export succeeded; ignore optional timestamp write failure.
     }
     postSyncMessage("export-updated");
     if (usedAndroid) {
