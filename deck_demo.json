@@ -1,26 +1,26 @@
 {
-  "stored_deck_list": [
+  "saved_deck_list": [
     {
-      "deck_title_name": "Demo: Getting Started",
-      "deck_deadline_time": null,
+      "deck_name_text": "Demo Deck",
+      "deck_end_time": null,
       "deck_card_list": [
         {
-          "card_question_text": "How does Cram schedule a card you Pass?",
-          "card_answer_text": "It doubles the review interval each time you Pass, capped by your deck deadline (or 64 days if no deadline is set).",
-          "card_interval_duration": null,
-          "next_study_time": null
+          "card_front_text": "How does Cram schedule a card you Pass?",
+          "card_back_text": "It doubles the review interval each time you Pass, capped by your deck deadline (or 64 days if no deadline is set).",
+          "card_wait_time": null,
+          "card_next_time": null
         },
         {
-          "card_question_text": "What happens when you Fail a card?",
-          "card_answer_text": "Its interval resets and the card goes to the end of the current session so you review it again.",
-          "card_interval_duration": null,
-          "next_study_time": null
+          "card_front_text": "What happens when you Fail a card?",
+          "card_back_text": "Its interval resets and the card goes to the end of the current session so you review it again.",
+          "card_wait_time": null,
+          "card_next_time": null
         },
         {
-          "card_question_text": "Does Cram render math like $e^{i\\pi} + 1 = ?$",
-          "card_answer_text": "Yes. Inline $...$ and display $$...$$ render with KaTeX: $$e^{i\\pi} + 1 = 0$$",
-          "card_interval_duration": null,
-          "next_study_time": null
+          "card_front_text": "Does Cram render math like $e^{i\\pi} + 1 = ?$",
+          "card_back_text": "Yes. Single dollar signs render inline math and double dollar signs render display math with KaTeX: $$e^{i\\pi} + 1 = 0$$",
+          "card_wait_time": null,
+          "card_next_time": null
         }
       ]
     }

@@ -1,11 +1,19 @@
-let STORAGE_KEY = "application_deck_data";
-let MS_PER_MINUTE = 60000;
-let MS_PER_HOUR = 3600000;
-let MS_PER_DAY = 24 * MS_PER_HOUR;
-let DEFAULT_MAX_INTERVAL_MS = 1536 * MS_PER_HOUR;
-let INITIAL_INTERVAL_DIVISOR = 64;
-let FOCUS_GROUP_SIZE = 3;
-let MATH_RENDER_OPTIONS = {
+let ONE_MINUTE_TIME = 60000;
+let ONE_HOUR_TIME = 3600000;
+let ONE_DAY_TIME = 24 * ONE_HOUR_TIME;
+let MAX_WAIT_TIME = 1536 * ONE_HOUR_TIME;
+let FIRST_TIME_SPLIT = 64;
+let ACTIVE_CARD_LIMIT = 3;
+
+let DECK_STORE_KEY = "saved_deck_list";
+let THEME_STORE_KEY = "saved_theme_mode";
+let DATE_TEXT_RULES = {
+  month: "short",
+  day: "numeric",
+  hour: "numeric",
+  minute: "2-digit",
+};
+let MATH_DRAW_RULES = {
   delimiters: [
     { left: "$$", right: "$$", display: true },
     { left: "$", right: "$", display: false },
@@ -13,241 +21,394 @@ let MATH_RENDER_OPTIONS = {
   throwOnError: false,
 };
 
-let decksView = document.getElementById("decks-view");
-let studyView = document.getElementById("study-view");
-let navDecks = document.getElementById("nav-decks");
-let summaryText = document.getElementById("decks-summary-text");
-let emptyState = document.getElementById("empty-decks-state");
-let tableContainer = document.getElementById("deck-table-container");
-let tableBody = document.getElementById("deck-table-body");
-let rowTemplate = document.getElementById("deck-row-template");
-let fileInput = document.getElementById("deck-file-input");
+let deckListPage = document.getElementById("deck-list-page");
+let studyCardPage = document.getElementById("study-card-page");
+let deckListLink = document.getElementById("deck-list-link");
+let importDeckButton = document.getElementById("import-deck-button");
+let exportDeckButton = document.getElementById("export-deck-button");
+let changeThemeButton = document.getElementById("change-theme-button");
+let deckTableRows = document.getElementById("deck-table-rows");
+let deckRowCopy = document.getElementById("deck-row-copy");
+let emptyDeckRowCopy = document.getElementById("empty-deck-row-copy");
+let importFileInput = document.getElementById("import-file-input");
+let exportFileLink = document.getElementById("export-file-link");
 
-let cardSection = document.getElementById("study-card-section");
-let cardStage = document.getElementById("study-card-stage");
-let completeSection = document.getElementById("study-complete-section");
-let completeHeading = document.getElementById("study-complete-heading");
-let completeSummary = document.getElementById("study-complete-summary");
-let activeDeckNameEl = document.getElementById("active-deck-name");
-let progressText = document.getElementById("study-progress-text");
-let progressBar = document.getElementById("study-progress-bar");
-let questionText = document.getElementById("card-question-text");
-let answerText = document.getElementById("card-answer-text");
-let answerPanel = document.getElementById("card-answer-panel");
-let answerCollapse = bootstrap.Collapse.getOrCreateInstance(answerPanel, { toggle: false });
-let showAnswerButton = document.getElementById("show-answer-button");
-let gradeControls = document.getElementById("study-grade-controls");
-let wrongButton = document.getElementById("wrong-answer-button");
-let correctButton = document.getElementById("correct-answer-button");
+let currentDeckTitle = document.getElementById("current-deck-title");
+let studyCountText = document.getElementById("study-count-text");
+let cardFrontText = document.getElementById("card-front-text");
+let cardBackText = document.getElementById("card-back-text");
+let cardBackBox = document.getElementById("card-back-box");
+let showBackButton = document.getElementById("show-back-button");
+let cardAnswerButtons = document.getElementById("card-answer-buttons");
+let failCardButton = document.getElementById("fail-card-button");
+let passCardButton = document.getElementById("pass-card-button");
 
-let decks = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{"stored_deck_list":[]}').stored_deck_list;
-let selectedDeck = null;
-let activeGroup = [];
-let waitingQueue = [];
-let reviewedCount = 0;
-let passedCount = 0;
-
-let renderStep = () => {
-  if (activeGroup.length === 0) {
-    cardSection.hidden = true;
-    completeSection.hidden = false;
-    completeHeading.textContent = reviewedCount === 0 ? "All cards studied" : "Session complete";
-    completeSummary.textContent =
-      "Passed " + passedCount + " · " + reviewedCount + " reviews in " + selectedDeck.deck_title_name + ".";
-    return;
-  }
-  let activeCard = activeGroup[0];
-  let now = Date.now();
-  let maxIntervalMs = selectedDeck.deck_deadline_time && now < selectedDeck.deck_deadline_time
-    ? selectedDeck.deck_deadline_time - now
-    : DEFAULT_MAX_INTERVAL_MS;
-  let ms = activeCard.card_interval_duration
-    ? Math.min(activeCard.card_interval_duration * 2, maxIntervalMs)
-    : maxIntervalMs / INITIAL_INTERVAL_DIVISOR;
-  let dur = ms < MS_PER_MINUTE
-    ? Math.max(1, Math.round(ms / 1000)) + "s"
-    : ms < MS_PER_HOUR
-      ? Math.round(ms / MS_PER_MINUTE) + "m"
-      : ms < 48 * MS_PER_HOUR
-        ? ((ms / MS_PER_HOUR) < 10 ? Number((ms / MS_PER_HOUR).toFixed(1)) : Math.round(ms / MS_PER_HOUR)) + "h"
-        : ((ms / MS_PER_DAY) < 10 ? Number((ms / MS_PER_DAY).toFixed(1)) : Math.round(ms / MS_PER_DAY)) + "d";
-  progressText.textContent =
-    passedCount + " passed · " + activeGroup.length + " active · " + waitingQueue.length + " waiting";
-  progressBar.max = Math.max(1, passedCount + activeGroup.length + waitingQueue.length);
-  progressBar.value = passedCount;
-  questionText.textContent = activeCard.card_question_text;
-  renderMathInElement(questionText, MATH_RENDER_OPTIONS);
-  answerText.textContent = activeCard.card_answer_text;
-  renderMathInElement(answerText, MATH_RENDER_OPTIONS);
-  wrongButton.textContent = "Fail · Again";
-  correctButton.textContent = "Pass · " + dur;
-  answerCollapse.hide();
-  cardStage.scrollTop = 0;
-  showAnswerButton.hidden = false;
-  gradeControls.hidden = true;
-};
-
-let startStudy = (deck) => {
-  selectedDeck = deck;
-  decksView.hidden = true;
-  studyView.hidden = false;
-  cardSection.hidden = false;
-  completeSection.hidden = true;
-  navDecks.classList.remove("active");
-  activeDeckNameEl.textContent = selectedDeck.deck_title_name;
-  let nowInit = Date.now();
-  let dueCards = [];
-  let newCards = [];
-  for (let card of selectedDeck.deck_card_list) {
-    if (!card.next_study_time) {
-      newCards.push(card);
-    } else if (nowInit >= card.next_study_time) {
-      dueCards.push(card);
-    }
-  }
-  dueCards.sort((a, b) => a.next_study_time - b.next_study_time);
-  let studyQueue = dueCards.concat(newCards);
-  activeGroup = studyQueue.splice(0, FOCUS_GROUP_SIZE);
-  waitingQueue = studyQueue;
-  reviewedCount = 0;
-  passedCount = 0;
-  renderStep();
-};
-
-let renderDecks = () => {
-  let now = Date.now();
-  emptyState.hidden = decks.length > 0;
-  tableContainer.hidden = decks.length === 0;
-  let totalReady = 0;
-
-  let rows = decks.map((deck) => {
-    let dueCards = [];
-    let newCards = [];
-    let futureCards = [];
-    for (let card of deck.deck_card_list) {
-      if (!card.next_study_time) {
-        newCards.push(card);
-      } else if (now < card.next_study_time) {
-        futureCards.push(card);
+function splitCardGroups(deckCardList, currentTimeNow) {
+  let dueCardList = [];
+  let newCardList = [];
+  let laterCardList = [];
+  let mainLoopIndex = 0;
+  while (mainLoopIndex < deckCardList.length) {
+    let loopCardData = deckCardList[mainLoopIndex];
+    if (loopCardData.card_next_time !== null) {
+      if (currentTimeNow < loopCardData.card_next_time) {
+        laterCardList.push(loopCardData);
       } else {
-        dueCards.push(card);
+        dueCardList.push(loopCardData);
       }
+    } else {
+      newCardList.push(loopCardData);
     }
-    futureCards.sort((a, b) => a.next_study_time - b.next_study_time);
-    let readyCount = dueCards.length + newCards.length;
-    totalReady += readyCount;
-    let row = rowTemplate.content.firstElementChild.cloneNode(true);
-    let nameCell = row.querySelector("[data-cell-field=deck-name-cell]");
-    let studyLink = row.querySelector("[data-cell-field=study-link]");
-    nameCell.textContent = deck.deck_title_name;
-    let statusLabel = "No cards";
-    if (readyCount > 0) {
-      statusLabel = readyCount + " ready (" + deck.deck_card_list.length + " total)";
-    } else if (deck.deck_card_list.length > 0) {
-      statusLabel = "Next · " + new Date(futureCards[0].next_study_time).toLocaleString([], {
-        month: "short",
-        day: "numeric",
-        hour: "numeric",
-        minute: "2-digit",
-      });
+    mainLoopIndex = mainLoopIndex + 1;
+  }
+  function sortNextTime(firstSortCard, secondSortCard) {
+    return firstSortCard.card_next_time - secondSortCard.card_next_time;
+  }
+  dueCardList.sort(sortNextTime);
+  laterCardList.sort(sortNextTime);
+  return { dueCardList: dueCardList, newCardList: newCardList, laterCardList: laterCardList };
+}
+
+function findWaitTime(targetDeckData, targetCardData, currentTimeNow) {
+  let maxWaitTime = MAX_WAIT_TIME;
+  if (targetDeckData.deck_end_time !== null && currentTimeNow < targetDeckData.deck_end_time) {
+    maxWaitTime = targetDeckData.deck_end_time - currentTimeNow;
+  }
+  if (targetCardData.card_wait_time !== null && targetCardData.card_wait_time > 0) {
+    return Math.min(targetCardData.card_wait_time * 2, maxWaitTime);
+  }
+  return maxWaitTime / FIRST_TIME_SPLIT;
+}
+
+function makeUnitText(rawNumberValue, shortUnitText) {
+  let shortNumberValue;
+  if (rawNumberValue < 10) {
+    shortNumberValue = Number(rawNumberValue.toFixed(1));
+  } else {
+    shortNumberValue = Math.round(rawNumberValue);
+  }
+  return shortNumberValue + shortUnitText;
+}
+
+function makeTimeText(timeValue, allowZero) {
+  let safeTime = Math.max(0, timeValue);
+  let totalSeconds = Math.round(safeTime / 1000);
+  if (safeTime < ONE_MINUTE_TIME && totalSeconds < 60) {
+    if (!allowZero && totalSeconds === 0) {
+      return "1s";
     }
-    row.querySelector("[data-cell-field=next-study-cell]").textContent = statusLabel;
-    let deadlineLabel = "No deadline (64d)";
-    if (deck.deck_deadline_time) {
-      let shortDate = new Date(deck.deck_deadline_time).toLocaleString([], {
-        month: "short",
-        day: "numeric",
-        hour: "numeric",
-        minute: "2-digit",
-      });
-      if (now < deck.deck_deadline_time) {
-        let ms = deck.deck_deadline_time - now;
-        let dur = ms < MS_PER_MINUTE
-          ? Math.max(1, Math.round(ms / 1000)) + "s"
-          : ms < MS_PER_HOUR
-            ? Math.round(ms / MS_PER_MINUTE) + "m"
-            : ms < 48 * MS_PER_HOUR
-              ? ((ms / MS_PER_HOUR) < 10 ? Number((ms / MS_PER_HOUR).toFixed(1)) : Math.round(ms / MS_PER_HOUR)) + "h"
-              : ((ms / MS_PER_DAY) < 10 ? Number((ms / MS_PER_DAY).toFixed(1)) : Math.round(ms / MS_PER_DAY)) + "d";
-        deadlineLabel = "In " + dur + " (" + shortDate + ")";
-      } else {
-        deadlineLabel = "Past (" + shortDate + ")";
-      }
+    return totalSeconds + "s";
+  }
+  let totalMinutes = Math.round(safeTime / ONE_MINUTE_TIME);
+  if (safeTime < ONE_HOUR_TIME && totalMinutes < 60) {
+    return totalMinutes + "m";
+  }
+  if (safeTime < 48 * ONE_HOUR_TIME) {
+    return makeUnitText(safeTime / ONE_HOUR_TIME, "h");
+  }
+  return makeUnitText(safeTime / ONE_DAY_TIME, "d");
+}
+
+function readStoredValue(storeKey) {
+  try {
+    return localStorage.getItem(storeKey);
+  } catch (storageError) {
+    return null;
+  }
+}
+
+function writeStoredValue(storeKey, storeValue) {
+  try {
+    localStorage.setItem(storeKey, storeValue);
+    return true;
+  } catch (storageError) {
+    if (!hasWarnedStorage) {
+      hasWarnedStorage = true;
+      alert("Could not save changes to browser storage.");
     }
-    row.querySelector("[data-cell-field=time-limit-cell]").textContent = deadlineLabel;
-    studyLink.onclick = () => startStudy(deck);
-    studyLink.hidden = readyCount === 0;
-    return row;
-  });
+    return false;
+  }
+}
 
-  summaryText.textContent = decks.length + " decks · " + totalReady + " ready";
-  tableBody.replaceChildren(...rows);
-};
+function hideCardBack() {
+  cardBackText.textContent = "";
+  if (typeof bootstrap !== "undefined") {
+    bootstrap.Collapse.getOrCreateInstance(cardBackBox, { toggle: false }).hide();
+  }
+}
 
-let showDecks = () => {
-  studyView.hidden = true;
-  decksView.hidden = false;
-  navDecks.classList.add("active");
-  renderDecks();
-};
+function applyOutlineTheme(targetElement) {
+  if (document.documentElement.dataset.bsTheme === "dark") {
+    targetElement.classList.remove("btn-outline-dark");
+    targetElement.classList.add("btn-outline-light");
+  } else {
+    targetElement.classList.remove("btn-outline-light");
+    targetElement.classList.add("btn-outline-dark");
+  }
+}
 
-let gradeStep = (passed) => {
-  let activeCard = activeGroup[0];
-  let now = Date.now();
-  let cardIndex = selectedDeck.deck_card_list.indexOf(activeCard);
-  if (passed) {
-    let maxIntervalMs = selectedDeck.deck_deadline_time && now < selectedDeck.deck_deadline_time
-      ? selectedDeck.deck_deadline_time - now
-      : DEFAULT_MAX_INTERVAL_MS;
-    let ms = activeCard.card_interval_duration
-      ? Math.min(activeCard.card_interval_duration * 2, maxIntervalMs)
-      : maxIntervalMs / INITIAL_INTERVAL_DIVISOR;
-    selectedDeck.deck_card_list[cardIndex] = { ...activeCard, card_interval_duration: ms, next_study_time: now + ms };
-    passedCount += 1;
-    activeGroup.shift();
-    if (waitingQueue.length > 0) {
-      activeGroup.push(waitingQueue.shift());
+function saveDeckList() {
+  writeStoredValue(DECK_STORE_KEY, JSON.stringify({ saved_deck_list: allDeckList }));
+}
+
+function setBackState(isBackNowOpen) {
+  failCardButton.disabled = !isBackNowOpen;
+  passCardButton.disabled = !isBackNowOpen;
+  cardAnswerButtons.hidden = !isBackNowOpen;
+  if (isBackNowOpen) {
+    showBackButton.classList.remove("btn-primary");
+    applyOutlineTheme(showBackButton);
+    showBackButton.textContent = "Hide answer";
+  } else {
+    showBackButton.classList.remove("btn-outline-dark");
+    showBackButton.classList.remove("btn-outline-light");
+    showBackButton.classList.add("btn-primary");
+    showBackButton.textContent = "Show answer";
+  }
+}
+
+function setThemeMode(shouldSwitchTheme) {
+  let nextThemeMode;
+  if (shouldSwitchTheme) {
+    if (document.documentElement.dataset.bsTheme === "dark") {
+      nextThemeMode = "light";
+    } else {
+      nextThemeMode = "dark";
+    }
+    writeStoredValue(THEME_STORE_KEY, nextThemeMode);
+  } else {
+    if (readStoredValue(THEME_STORE_KEY) === "dark") {
+      nextThemeMode = "dark";
+    } else {
+      nextThemeMode = "light";
+    }
+  }
+  document.documentElement.dataset.bsTheme = nextThemeMode;
+  let themeColorMeta = document.querySelector("meta[name=theme-color]");
+  if (nextThemeMode === "dark") {
+    changeThemeButton.textContent = "Light";
+    changeThemeButton.setAttribute("aria-label", "Switch to light theme");
+    if (themeColorMeta) {
+      themeColorMeta.setAttribute("content", themeColorMeta.dataset.darkColor);
     }
   } else {
-    let resetCard = { ...activeCard, card_interval_duration: null, next_study_time: null };
-    selectedDeck.deck_card_list[cardIndex] = resetCard;
-    activeGroup.shift();
-    activeGroup.push(resetCard);
+    changeThemeButton.textContent = "Dark";
+    changeThemeButton.setAttribute("aria-label", "Switch to dark theme");
+    if (themeColorMeta) {
+      themeColorMeta.setAttribute("content", themeColorMeta.dataset.lightColor);
+    }
   }
-  reviewedCount += 1;
-  localStorage.setItem(STORAGE_KEY, JSON.stringify({ stored_deck_list: decks }));
-  renderStep();
-};
+  applyOutlineTheme(importDeckButton);
+  applyOutlineTheme(exportDeckButton);
+  applyOutlineTheme(changeThemeButton);
+  if (!cardAnswerButtons.hidden) {
+    applyOutlineTheme(showBackButton);
+  }
+  if (!studyCardPage.hidden) {
+    applyOutlineTheme(deckListLink);
+  }
+}
 
-navDecks.onclick = showDecks;
-document.getElementById("study-complete-back").onclick = showDecks;
-document.getElementById("deck-import-button").onclick = () => fileInput.click();
-document.getElementById("deck-export-button").onclick = () => {
-  let objectUrl = URL.createObjectURL(
-    new Blob([JSON.stringify({ stored_deck_list: decks }, null, 2)], { type: "application/json" }),
+function showCurrentCard() {
+  if (activeCardList.length === 0) {
+    showDeckList();
+    return;
+  }
+  let currentCardData = activeCardList[0];
+  let waitTimeText = makeTimeText(findWaitTime(currentDeckData, currentCardData, Date.now()), false);
+  hideCardBack();
+  setBackState(false);
+  studyCountText.textContent =
+    passedCardCount + " done, " + activeCardList.length + " active, and " + nextCardList.length + " left";
+  cardFrontText.textContent = currentCardData.card_front_text;
+  if (typeof renderMathInElement === "function") {
+    renderMathInElement(cardFrontText, MATH_DRAW_RULES);
+  }
+  failCardButton.textContent = "Fail";
+  passCardButton.textContent = "Pass " + waitTimeText;
+  window.scrollTo(0, 0);
+}
+
+function showDeckList() {
+  let wasStudying = !studyCardPage.hidden;
+  studyCardPage.hidden = true;
+  deckListPage.hidden = false;
+  hideCardBack();
+  setBackState(false);
+  currentDeckData = null;
+  activeCardList = [];
+  nextCardList = [];
+  passedCardCount = 0;
+  deckListLink.classList.remove("btn-outline-dark");
+  deckListLink.classList.remove("btn-outline-light");
+  deckListLink.classList.add("btn-primary");
+  deckListLink.setAttribute("aria-current", "page");
+  let currentTimeNow = Date.now();
+  exportDeckButton.disabled = allDeckList.length === 0;
+  deckTableRows.replaceChildren();
+  if (allDeckList.length === 0) {
+    deckTableRows.appendChild(emptyDeckRowCopy.content.firstElementChild.cloneNode(true));
+  }
+  let mainLoopIndex = 0;
+  while (mainLoopIndex < allDeckList.length) {
+    let loopDeckData = allDeckList[mainLoopIndex];
+    let deckNameText = loopDeckData.deck_name_text;
+    let allCardCount = loopDeckData.deck_card_list.length;
+    let splitCardLists = splitCardGroups(loopDeckData.deck_card_list, currentTimeNow);
+    let readyCardCount = splitCardLists.dueCardList.length + splitCardLists.newCardList.length;
+    let deckStatusText = "No cards";
+    if (0 < readyCardCount) {
+      deckStatusText = readyCardCount + " ready of " + allCardCount;
+    } else if (0 < allCardCount) {
+      deckStatusText =
+        "Next " + new Date(splitCardLists.laterCardList[0].card_next_time).toLocaleString([], DATE_TEXT_RULES);
+    }
+    let deckLimitText = "None";
+    if (loopDeckData.deck_end_time !== null) {
+      if (currentTimeNow < loopDeckData.deck_end_time) {
+        deckLimitText = makeTimeText(loopDeckData.deck_end_time - currentTimeNow, false) + " left";
+      } else {
+        deckLimitText = "Past (" + makeTimeText(currentTimeNow - loopDeckData.deck_end_time, true) + ")";
+      }
+    }
+    let deckTableRow = deckRowCopy.content.firstElementChild.cloneNode(true);
+    let openDeckButton = deckTableRow.querySelector("[data-cell-name=open-deck-button]");
+    let deckLimitMobile = deckTableRow.querySelector("[data-cell-name=deck-limit-mobile]");
+    deckTableRow.querySelector("[data-cell-name=deck-title-text]").textContent = deckNameText;
+    deckTableRow.querySelector("[data-cell-name=deck-status-mobile]").textContent = deckStatusText;
+    if (deckLimitText === "None") {
+      deckLimitMobile.hidden = true;
+      deckLimitMobile.textContent = "";
+    } else if (deckLimitText.indexOf("Past ") === 0) {
+      deckLimitMobile.hidden = false;
+      deckLimitMobile.textContent = deckLimitText;
+    } else {
+      deckLimitMobile.hidden = false;
+      deckLimitMobile.textContent = "End date " + deckLimitText;
+    }
+    deckTableRow.querySelector("[data-cell-name=deck-status-cell]").textContent = deckStatusText;
+    deckTableRow.querySelector("[data-cell-name=deck-limit-cell]").textContent = deckLimitText;
+    openDeckButton.setAttribute("aria-label", "Study " + deckNameText);
+    openDeckButton.onclick = function() {
+      currentDeckData = loopDeckData;
+      deckListPage.hidden = true;
+      studyCardPage.hidden = false;
+      deckListLink.classList.remove("btn-primary");
+      applyOutlineTheme(deckListLink);
+      deckListLink.removeAttribute("aria-current");
+      currentDeckTitle.textContent = deckNameText;
+      let studyCardLists = splitCardGroups(currentDeckData.deck_card_list, Date.now());
+      let readyCardList = studyCardLists.dueCardList.concat(studyCardLists.newCardList);
+      activeCardList = readyCardList.splice(0, ACTIVE_CARD_LIMIT);
+      nextCardList = readyCardList;
+      passedCardCount = 0;
+      showCurrentCard();
+      currentDeckTitle.focus();
+    };
+    openDeckButton.hidden = readyCardCount === 0;
+    deckTableRows.appendChild(deckTableRow);
+    mainLoopIndex = mainLoopIndex + 1;
+  }
+  if (wasStudying) {
+    deckListLink.focus();
+  }
+}
+
+function markCardResult(isCardPassed) {
+  let currentCardData = activeCardList[0];
+  let currentTimeNow = Date.now();
+  activeCardList.shift();
+  if (isCardPassed) {
+    let nextWaitTime = findWaitTime(currentDeckData, currentCardData, currentTimeNow);
+    currentCardData.card_wait_time = nextWaitTime;
+    currentCardData.card_next_time = currentTimeNow + nextWaitTime;
+    passedCardCount = passedCardCount + 1;
+    if (0 < nextCardList.length) {
+      activeCardList.push(nextCardList.shift());
+    }
+  } else {
+    currentCardData.card_wait_time = null;
+    currentCardData.card_next_time = null;
+    activeCardList.push(currentCardData);
+  }
+  saveDeckList();
+  showCurrentCard();
+  if (activeCardList.length > 0) {
+    showBackButton.focus();
+  }
+}
+
+let allDeckList = [];
+let savedDeckText = readStoredValue(DECK_STORE_KEY);
+if (savedDeckText) {
+  allDeckList = JSON.parse(savedDeckText).saved_deck_list;
+}
+let currentDeckData = null;
+let activeCardList = [];
+let nextCardList = [];
+let passedCardCount = 0;
+let hasWarnedStorage = false;
+
+setThemeMode(false);
+
+deckListLink.onclick = showDeckList;
+importDeckButton.onclick = function() {
+  importFileInput.click();
+};
+exportDeckButton.onclick = function() {
+  let blobFileUrl = URL.createObjectURL(
+    new Blob([JSON.stringify({ saved_deck_list: allDeckList }, null, 2)], { type: "application/json" })
   );
-  let link = document.getElementById("deck-export-link");
-  link.href = objectUrl;
-  link.download = "deck.json";
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+  exportFileLink.href = blobFileUrl;
+  exportFileLink.click();
+  setTimeout(function() {
+    URL.revokeObjectURL(blobFileUrl);
+  }, 10000);
 };
-fileInput.onchange = async (event) => {
-  let file = event.target.files[0];
-  event.target.value = "";
-  decks = JSON.parse(await file.text()).stored_deck_list;
-  localStorage.setItem(STORAGE_KEY, JSON.stringify({ stored_deck_list: decks }));
-  showDecks();
+changeThemeButton.onclick = function() {
+  setThemeMode(true);
 };
-answerPanel.addEventListener("shown.bs.collapse", () => {
-  showAnswerButton.hidden = true;
-  gradeControls.hidden = false;
+importFileInput.onchange = function(filePickEvent) {
+  let pickedDeckFile = filePickEvent.target.files[0];
+  filePickEvent.target.value = "";
+  if (!pickedDeckFile) {
+    return;
+  }
+  pickedDeckFile.text().then(function(loadedFileText) {
+    allDeckList = JSON.parse(loadedFileText).saved_deck_list;
+    saveDeckList();
+    showDeckList();
+  }, function() {
+    alert("Could not read the selected file.");
+  });
+};
+cardBackBox.addEventListener("show.bs.collapse", function(collapseEvent) {
+  if (!studyCardPage.hidden && 0 < activeCardList.length) {
+    cardBackText.textContent = activeCardList[0].card_back_text;
+    if (typeof renderMathInElement === "function") {
+      renderMathInElement(cardBackText, MATH_DRAW_RULES);
+    }
+    setBackState(true);
+    return;
+  }
+  collapseEvent.preventDefault();
 });
-answerPanel.addEventListener("hidden.bs.collapse", () => {
-  showAnswerButton.hidden = false;
-  gradeControls.hidden = true;
+cardBackBox.addEventListener("shown.bs.collapse", function() {
+  if (cardAnswerButtons.hidden) {
+    hideCardBack();
+  }
 });
-wrongButton.onclick = () => gradeStep(false);
-correctButton.onclick = () => gradeStep(true);
+cardBackBox.addEventListener("hide.bs.collapse", function() {
+  setBackState(false);
+});
+cardBackBox.addEventListener("hidden.bs.collapse", function() {
+  cardBackText.textContent = "";
+});
+failCardButton.onclick = function() {
+  markCardResult(false);
+};
+passCardButton.onclick = function() {
+  markCardResult(true);
+};
 
-showDecks();
+showDeckList();
