@@ -378,7 +378,7 @@ importFileInput.onchange = function(filePickEvent) {
     allDeckList = JSON.parse(loadedFileText).saved_deck_list;
     saveDeckList();
     showDeckList();
-  }, function() {
+  }).catch(function() {
     alert("Could not read the selected file.");
   });
 };
