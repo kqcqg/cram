@@ -31,6 +31,7 @@ let studyLimitText = document.getElementById("study-limit-text");
 let cardFrontText = document.getElementById("card-front-text");
 let cardBackText = document.getElementById("card-back-text");
 let cardBackBox = document.getElementById("card-back-box");
+let cardAnswerButtons = document.getElementById("card-answer-buttons");
 let showBackButton = document.getElementById("show-back-button");
 let failCardButton = document.getElementById("fail-card-button");
 let passCardButton = document.getElementById("pass-card-button");

@@ -8,6 +8,14 @@ function hideCardBack() {
 function setBackState(isBackOpen) {
   failCardButton.disabled = !isBackOpen;
   passCardButton.disabled = !isBackOpen;
+  if (typeof bootstrap !== "undefined") {
+    let answerCollapseBox = bootstrap.Collapse.getOrCreateInstance(cardAnswerButtons, { toggle: false });
+    if (isBackOpen) {
+      answerCollapseBox.show();
+    } else {
+      answerCollapseBox.hide();
+    }
+  }
   if (isBackOpen) {
     showBackButton.classList.remove("btn-primary");
     showBackButton.classList.add("btn-outline-secondary");
