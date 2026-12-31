@@ -7,6 +7,9 @@ let ACTIVE_CARD_LIMIT = 3;
 
 let DECK_STORE_KEY = "saved_deck_list";
 let THEME_STORE_KEY = "saved_theme_mode";
+let CLOUD_SITE_URL = "https://wzjhbvdkadslygeqegto.supabase.co";
+let CLOUD_SITE_KEY = "sb_publishable_Q_KJRaWl5D44WffF4CBeZA_6Y-K5-Um";
+let CLOUD_TABLE_NAME = "user_deck_data";
 let DATE_TEXT_RULES = {
   month: "short",
   day: "numeric",

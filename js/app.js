@@ -11,6 +11,17 @@ let importFileInput = document.getElementById("import-file-input");
 let exportFileLink = document.getElementById("export-file-link");
 let errorToastBox = document.getElementById("error-toast-box");
 let errorToastText = document.getElementById("error-toast-text");
+let signInBox = document.getElementById("sign-in-box");
+let cloudSyncBox = document.getElementById("cloud-sync-box");
+let userEmailInput = document.getElementById("user-email-input");
+let userSecretInput = document.getElementById("user-secret-input");
+let signInButton = document.getElementById("sign-in-button");
+let signUpButton = document.getElementById("sign-up-button");
+let userEmailText = document.getElementById("user-email-text");
+let pushDataButton = document.getElementById("push-data-button");
+let pullDataButton = document.getElementById("pull-data-button");
+let signOutButton = document.getElementById("sign-out-button");
+let syncStatusText = document.getElementById("sync-status-text");
 
 let currentDeckTitle = document.getElementById("current-deck-title");
 let studyCountText = document.getElementById("study-count-text");
@@ -91,5 +102,11 @@ failCardButton.onclick = function() {
 passCardButton.onclick = function() {
   markCardResult(true);
 };
+signInButton.onclick = signInUser;
+signUpButton.onclick = signUpUser;
+pushDataButton.onclick = pushCloudData;
+pullDataButton.onclick = pullCloudData;
+signOutButton.onclick = signOutUser;
 
 showDeckList();
+startCloudSync();
