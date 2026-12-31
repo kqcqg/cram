@@ -116,25 +116,34 @@
             <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
           </div>
           <div class="modal-body p-4">
-            <div id="sign-in-box" class="d-flex flex-column gap-4">
-              <div>
-                <label for="user-email-input" class="form-label">Email</label>
-                <input type="email" id="user-email-input" class="form-control form-control-lg" autocomplete="email" />
-              </div>
-              <div>
-                <label for="user-secret-input" class="form-label">Password</label>
-                <input type="password" id="user-secret-input" class="form-control form-control-lg" autocomplete="current-password" />
-              </div>
-              <div class="d-flex gap-3">
-                <button type="button" id="sign-in-button" class="btn btn-primary btn-lg flex-fill">Sign in</button>
-                <button type="button" id="sign-up-button" class="btn btn-outline-secondary btn-lg flex-fill">Sign up</button>
+            <div id="sign-in-box">
+              <div class="d-flex flex-column gap-3">
+                <div>
+                  <label for="user-email-input" class="form-label">Email</label>
+                  <input type="email" id="user-email-input" class="form-control form-control-lg" autocomplete="email" />
+                </div>
+                <div>
+                  <label for="user-secret-input" class="form-label">Password</label>
+                  <input type="password" id="user-secret-input" class="form-control form-control-lg" autocomplete="current-password" />
+                </div>
+                <div class="d-flex gap-3 pt-2">
+                  <button type="button" id="sign-in-button" class="btn btn-primary btn-lg flex-fill">Sign in</button>
+                  <button type="button" id="sign-up-button" class="btn btn-outline-secondary btn-lg flex-fill">Sign up</button>
+                </div>
               </div>
             </div>
-            <div id="cloud-sync-box" class="d-flex flex-column gap-4" hidden>
-              <p id="user-email-text" class="mb-0 text-break"></p>
-              <button type="button" id="sign-out-button" class="btn btn-outline-danger btn-lg w-100">Sign out</button>
+            <div id="cloud-sync-box" hidden>
+              <div class="d-flex flex-column gap-3">
+                <div class="border rounded-3 p-3 bg-body-tertiary">
+                  <p class="small text-body-secondary mb-1">Account</p>
+                  <p id="user-email-text" class="fs-5 fw-semibold mb-0 text-break"></p>
+                </div>
+                <button type="button" id="sign-out-button" class="btn btn-outline-danger btn-lg w-100">Sign out</button>
+              </div>
             </div>
-            <p id="sync-status-text" class="text-body-secondary mt-3 mb-0" aria-live="polite"></p>
+          </div>
+          <div class="modal-footer justify-content-start px-4 py-3">
+            <p id="sync-status-text" class="small text-body-secondary mb-0" aria-live="polite"></p>
           </div>
         </div>
       </div>
