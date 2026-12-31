@@ -129,6 +129,9 @@ async function signUpUser() {
   let loginReplyData = await activeCloudClient.auth.signUp({
     email: userEmailValue,
     password: userSecretValue,
+    options: {
+      emailRedirectTo: window.location.href.split("#")[0],
+    },
   });
   if (loginReplyData.error) {
     setSyncStatus("Sign up failed");
