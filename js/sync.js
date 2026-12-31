@@ -1,5 +1,8 @@
 let cloudDataClient = null;
 let cloudUserData = null;
+let cloudTimerId = null;
+let cloudRowData = null;
+let hasSyncClash = false;
 
 function openCloudClient() {
   if (!cloudDataClient && typeof supabase !== "undefined") {
@@ -14,6 +17,21 @@ function setSyncStatus(nextStatusText) {
   }
 }
 
+function showClashModal() {
+  if (typeof cloudSyncModal !== "undefined" && typeof bootstrap !== "undefined") {
+    bootstrap.Modal.getOrCreateInstance(cloudSyncModal).hide();
+  }
+  if (typeof syncClashModal !== "undefined" && typeof bootstrap !== "undefined") {
+    bootstrap.Modal.getOrCreateInstance(syncClashModal).show();
+  }
+}
+
+function hideClashModal() {
+  if (typeof syncClashModal !== "undefined" && typeof bootstrap !== "undefined") {
+    bootstrap.Modal.getOrCreateInstance(syncClashModal).hide();
+  }
+}
+
 function updateCloudView() {
   let hasUserNow = cloudUserData !== null;
   signInBox.hidden = hasUserNow;
@@ -23,6 +41,32 @@ function updateCloudView() {
   } else {
     userEmailText.textContent = "";
   }
+}
+
+function applyCloudData(nextDeckList, nextCloudTime) {
+  allDeckList = nextDeckList;
+  saveDeckList(allDeckList, true);
+  saveDeckTime(nextCloudTime);
+  saveSyncTime(nextCloudTime);
+  cloudRowData = null;
+  hasSyncClash = false;
+  showDeckList();
+  updateCloudView();
+  hideClashModal();
+  setSyncStatus("Synced");
+}
+
+function queueCloudPush() {
+  if (!cloudUserData || hasSyncClash) {
+    return;
+  }
+  if (cloudTimerId !== null) {
+    clearTimeout(cloudTimerId);
+  }
+  cloudTimerId = setTimeout(function() {
+    cloudTimerId = null;
+    pushCloudData();
+  }, 1000);
 }
 
 async function startCloudSync() {
@@ -37,6 +81,9 @@ async function startCloudSync() {
     cloudUserData = null;
   }
   updateCloudView();
+  if (cloudUserData) {
+    await checkCloudSync();
+  }
 }
 
 async function signInUser() {
@@ -62,8 +109,8 @@ async function signInUser() {
   }
   cloudUserData = loginReplyData.data.user;
   userSecretInput.value = "";
-  setSyncStatus("Signed in");
   updateCloudView();
+  await checkCloudSync();
 }
 
 async function signUpUser() {
@@ -90,8 +137,8 @@ async function signUpUser() {
   if (loginReplyData.data.session) {
     cloudUserData = loginReplyData.data.user;
     userSecretInput.value = "";
-    setSyncStatus("Signed up");
     updateCloudView();
+    await checkCloudSync();
     return;
   }
   setSyncStatus("Check email link");
@@ -102,53 +149,123 @@ async function signOutUser() {
   if (!activeCloudClient) {
     return;
   }
+  if (cloudTimerId !== null) {
+    clearTimeout(cloudTimerId);
+    cloudTimerId = null;
+  }
   await activeCloudClient.auth.signOut();
   cloudUserData = null;
+  cloudRowData = null;
+  hasSyncClash = false;
+  hideClashModal();
   setSyncStatus("Signed out");
   updateCloudView();
 }
 
-async function pushCloudData() {
+async function writeCloudData() {
   let activeCloudClient = openCloudClient();
   if (!activeCloudClient || !cloudUserData) {
-    setSyncStatus("Sign in first");
     return;
   }
   setSyncStatus("Saving cloud");
+  let nextSaveTime = Date.now();
   let saveReplyData = await activeCloudClient.from(CLOUD_TABLE_NAME).upsert({
     user_id: cloudUserData.id,
     saved_deck_list: allDeckList,
-    updated_at: new Date().toISOString(),
+    updated_at: new Date(nextSaveTime).toISOString(),
   });
   if (saveReplyData.error) {
     setSyncStatus("Save failed");
     return;
   }
-  setSyncStatus("Saved to cloud");
+  saveDeckTime(nextSaveTime);
+  saveSyncTime(nextSaveTime);
+  cloudRowData = null;
+  hasSyncClash = false;
+  updateCloudView();
+  hideClashModal();
+  setSyncStatus("Synced");
 }
 
-async function pullCloudData() {
+async function pushCloudData() {
   let activeCloudClient = openCloudClient();
-  if (!activeCloudClient || !cloudUserData) {
-    setSyncStatus("Sign in first");
+  if (!activeCloudClient || !cloudUserData || hasSyncClash) {
     return;
   }
-  setSyncStatus("Loading cloud");
   let loadReplyData = await activeCloudClient
     .from(CLOUD_TABLE_NAME)
-    .select("saved_deck_list")
+    .select("saved_deck_list, updated_at")
     .eq("user_id", cloudUserData.id)
     .maybeSingle();
   if (loadReplyData.error) {
-    setSyncStatus("Load failed");
+    setSyncStatus("Sync failed");
     return;
   }
+  let lastSyncTime = readSyncTime();
+  if (loadReplyData.data && Date.parse(loadReplyData.data.updated_at) > lastSyncTime) {
+    cloudRowData = loadReplyData.data;
+    hasSyncClash = true;
+    setSyncStatus("Sync conflict");
+    showClashModal();
+    return;
+  }
+  await writeCloudData();
+}
+
+async function checkCloudSync() {
+  let activeCloudClient = openCloudClient();
+  if (!activeCloudClient || !cloudUserData) {
+    return;
+  }
+  setSyncStatus("Checking cloud");
+  let loadReplyData = await activeCloudClient
+    .from(CLOUD_TABLE_NAME)
+    .select("saved_deck_list, updated_at")
+    .eq("user_id", cloudUserData.id)
+    .maybeSingle();
+  if (loadReplyData.error) {
+    setSyncStatus("Sync failed");
+    return;
+  }
+  let localEditTime = readDeckTime();
+  let lastSyncTime = readSyncTime();
   if (!loadReplyData.data) {
-    setSyncStatus("No cloud data");
+    if (0 < allDeckList.length) {
+      await writeCloudData();
+      return;
+    }
+    setSyncStatus("Synced");
     return;
   }
-  allDeckList = loadReplyData.data.saved_deck_list;
-  saveDeckList(allDeckList);
-  showDeckList();
-  setSyncStatus("Loaded from cloud");
+  let cloudEditTime = Date.parse(loadReplyData.data.updated_at);
+  let hasLocalEdit = localEditTime > lastSyncTime && 0 < allDeckList.length;
+  let hasCloudEdit = cloudEditTime > lastSyncTime;
+  if (hasLocalEdit && hasCloudEdit) {
+    cloudRowData = loadReplyData.data;
+    hasSyncClash = true;
+    setSyncStatus("Sync conflict");
+    showClashModal();
+    return;
+  }
+  if (hasCloudEdit) {
+    applyCloudData(loadReplyData.data.saved_deck_list, cloudEditTime);
+    return;
+  }
+  if (hasLocalEdit) {
+    await writeCloudData();
+    return;
+  }
+  setSyncStatus("Synced");
+}
+
+async function keepLocalData() {
+  await writeCloudData();
+}
+
+function keepCloudData() {
+  if (!cloudRowData) {
+    return;
+  }
+  let cloudEditTime = Date.parse(cloudRowData.updated_at);
+  applyCloudData(cloudRowData.saved_deck_list, cloudEditTime);
 }

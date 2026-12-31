@@ -11,6 +11,8 @@ let importFileInput = document.getElementById("import-file-input");
 let exportFileLink = document.getElementById("export-file-link");
 let errorToastBox = document.getElementById("error-toast-box");
 let errorToastText = document.getElementById("error-toast-text");
+let cloudSyncModal = document.getElementById("cloud-sync-modal");
+let syncClashModal = document.getElementById("sync-clash-modal");
 let signInBox = document.getElementById("sign-in-box");
 let cloudSyncBox = document.getElementById("cloud-sync-box");
 let userEmailInput = document.getElementById("user-email-input");
@@ -18,8 +20,8 @@ let userSecretInput = document.getElementById("user-secret-input");
 let signInButton = document.getElementById("sign-in-button");
 let signUpButton = document.getElementById("sign-up-button");
 let userEmailText = document.getElementById("user-email-text");
-let pushDataButton = document.getElementById("push-data-button");
-let pullDataButton = document.getElementById("pull-data-button");
+let keepLocalButton = document.getElementById("keep-local-button");
+let keepCloudButton = document.getElementById("keep-cloud-button");
 let signOutButton = document.getElementById("sign-out-button");
 let syncStatusText = document.getElementById("sync-status-text");
 
@@ -104,8 +106,8 @@ passCardButton.onclick = function() {
 };
 signInButton.onclick = signInUser;
 signUpButton.onclick = signUpUser;
-pushDataButton.onclick = pushCloudData;
-pullDataButton.onclick = pullCloudData;
+keepLocalButton.onclick = keepLocalData;
+keepCloudButton.onclick = keepCloudData;
 signOutButton.onclick = signOutUser;
 
 showDeckList();

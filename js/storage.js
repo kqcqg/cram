@@ -36,8 +36,39 @@ function loadDeckList() {
   return [];
 }
 
-function saveDeckList(allDeckItems) {
-  return writeStoredValue(DECK_STORE_KEY, JSON.stringify({ saved_deck_list: allDeckItems }));
+function readDeckTime() {
+  let savedTimeText = readStoredValue(DECK_TIME_KEY);
+  if (savedTimeText) {
+    return Number(savedTimeText);
+  }
+  return 0;
+}
+
+function saveDeckTime(nextDeckTime) {
+  return writeStoredValue(DECK_TIME_KEY, String(nextDeckTime));
+}
+
+function readSyncTime() {
+  let savedTimeText = readStoredValue(SYNC_TIME_KEY);
+  if (savedTimeText) {
+    return Number(savedTimeText);
+  }
+  return 0;
+}
+
+function saveSyncTime(nextSyncTime) {
+  return writeStoredValue(SYNC_TIME_KEY, String(nextSyncTime));
+}
+
+function saveDeckList(allDeckItems, skipCloudPush) {
+  let didSaveNow = writeStoredValue(DECK_STORE_KEY, JSON.stringify({ saved_deck_list: allDeckItems }));
+  if (didSaveNow && !skipCloudPush) {
+    saveDeckTime(Date.now());
+    if (typeof queueCloudPush === "function") {
+      queueCloudPush();
+    }
+  }
+  return didSaveNow;
 }
 
 function readThemeMode() {

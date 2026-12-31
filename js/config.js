@@ -6,6 +6,8 @@ let FIRST_TIME_SPLIT = 64;
 let ACTIVE_CARD_LIMIT = 3;
 
 let DECK_STORE_KEY = "saved_deck_list";
+let DECK_TIME_KEY = "saved_deck_time";
+let SYNC_TIME_KEY = "saved_sync_time";
 let THEME_STORE_KEY = "saved_theme_mode";
 let CLOUD_SITE_URL = "https://wzjhbvdkadslygeqegto.supabase.co";
 let CLOUD_SITE_KEY = "sb_publishable_Q_KJRaWl5D44WffF4CBeZA_6Y-K5-Um";
