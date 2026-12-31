@@ -20,16 +20,6 @@ function makeLimitText(targetDeckData, currentTimeNow) {
   return "Past " + makeTimeText(currentTimeNow - targetDeckData.deck_end_time, true);
 }
 
-function makePhoneLimit(deckLimitText) {
-  if (deckLimitText === "None") {
-    return "";
-  }
-  if (deckLimitText.indexOf("Past ") === 0) {
-    return deckLimitText;
-  }
-  return "End date " + deckLimitText;
-}
-
 function makeCountText(passedCardCount, activeCardCount, nextCardCount) {
   return passedCardCount + " done and " + activeCardCount + " now and " + nextCardCount + " left";
 }

@@ -2,7 +2,6 @@ function hideCardBack() {
   cardBackText.textContent = "";
   if (typeof bootstrap !== "undefined") {
     bootstrap.Collapse.getOrCreateInstance(cardBackBox, { toggle: false }).hide();
-    bootstrap.Collapse.getOrCreateInstance(cardAnswerButtons, { toggle: false }).hide();
   }
 }
 
@@ -11,13 +10,11 @@ function setBackState(isBackOpen) {
   passCardButton.disabled = !isBackOpen;
   if (isBackOpen) {
     showBackButton.classList.remove("btn-primary");
-    showBackButton.classList.remove("fw-semibold");
     showBackButton.classList.add("btn-outline-secondary");
     showBackButton.textContent = "Hide answer";
   } else {
     showBackButton.classList.remove("btn-outline-secondary");
     showBackButton.classList.add("btn-primary");
-    showBackButton.classList.add("fw-semibold");
     showBackButton.textContent = "Show answer";
   }
 }
@@ -44,8 +41,11 @@ function showCurrentCard() {
     showDeckList();
     return;
   }
+  let currentTimeNow = Date.now();
   let currentCardData = activeStudyState.activeCardList[0];
-  let waitTimeText = makeTimeText(findWaitTime(activeStudyState.currentDeckData, currentCardData, Date.now()), false);
+  let waitTimeText = makeTimeText(findWaitTime(activeStudyState.currentDeckData, currentCardData, currentTimeNow), false);
+  let deckLimitText = makeLimitText(activeStudyState.currentDeckData, currentTimeNow);
+  let limitLineText = deckLimitText === "None" ? "No end date" : "End date " + deckLimitText;
   hideCardBack();
   setBackState(false);
   studyCountText.textContent = makeCountText(
@@ -53,6 +53,7 @@ function showCurrentCard() {
     activeStudyState.activeCardList.length,
     activeStudyState.nextCardList.length
   );
+  studyLimitText.textContent = limitLineText;
   renderCardText(cardFrontText, currentCardData.card_front_text);
   failCardButton.textContent = "Fail";
   passCardButton.textContent = "Pass " + waitTimeText;

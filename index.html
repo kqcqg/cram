@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-bs-theme="light">
+<html lang="en" data-bs-theme="light" class="overflow-y-scroll">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content" />
@@ -34,21 +34,21 @@
     <script defer src="js/app.js"></script>
   </head>
 
-  <body class="bg-body-tertiary d-flex flex-column min-vh-100 overflow-x-hidden">
-    <header class="bg-body border-bottom mb-3 mb-md-4">
+  <body class="bg-body-tertiary d-flex flex-column min-vh-100">
+    <header class="bg-body border-bottom mb-4">
       <div class="container">
-        <nav aria-label="Main menu" class="col-12 col-lg-8 mx-auto py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <nav aria-label="Main menu" class="col-12 col-lg-8 mx-auto py-4 d-flex flex-wrap justify-content-between align-items-center gap-3">
           <div role="tablist" class="nav">
-            <button type="button" id="show-deck-list" class="btn btn-link link-body-emphasis link-offset-2 link-underline-opacity-25 link-underline-opacity-100-hover p-0 fs-4 fw-semibold active" role="tab" data-bs-toggle="tab" data-bs-target="#deck-list-page" aria-controls="deck-list-page" aria-selected="true">Cram</button>
+            <button type="button" id="show-deck-list" class="btn btn-link link-body-emphasis p-0 fs-3 active" role="tab" data-bs-toggle="tab" data-bs-target="#deck-list-page" aria-controls="deck-list-page" aria-selected="true">Cram</button>
             <button type="button" id="open-study-page" role="tab" data-bs-toggle="tab" data-bs-target="#study-card-page" aria-controls="study-card-page" aria-selected="false" hidden></button>
           </div>
           <div class="dropdown">
-            <button type="button" id="page-menu-button" class="btn btn-outline-secondary dropdown-toggle px-3 py-2 lh-base" data-bs-toggle="dropdown" aria-expanded="false">Menu</button>
-            <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="page-menu-button">
-              <li><button type="button" id="import-deck-button" class="dropdown-item">Import</button></li>
-              <li><button type="button" id="export-deck-button" class="dropdown-item">Export</button></li>
-              <li><button type="button" id="cloud-sync-button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#cloud-sync-modal">Sync</button></li>
-              <li><button type="button" id="change-theme-button" class="dropdown-item" aria-label="Use dark mode">Dark</button></li>
+            <button type="button" id="page-menu-button" class="btn btn-outline-secondary btn-lg dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">Menu</button>
+            <ul class="dropdown-menu dropdown-menu-end p-2" aria-labelledby="page-menu-button">
+              <li><button type="button" id="import-deck-button" class="dropdown-item py-2">Import</button></li>
+              <li><button type="button" id="export-deck-button" class="dropdown-item py-2">Export</button></li>
+              <li><button type="button" id="cloud-sync-button" class="dropdown-item py-2" data-bs-toggle="modal" data-bs-target="#cloud-sync-modal">Sync</button></li>
+              <li><button type="button" id="change-theme-button" class="dropdown-item py-2" aria-label="Use dark mode">Dark</button></li>
             </ul>
           </div>
         </nav>
@@ -56,63 +56,51 @@
     </header>
 
     <main id="main-page-area" class="container flex-grow-1 tab-content">
-      <section id="deck-list-page" class="tab-pane show active pb-4">
+      <section id="deck-list-page" class="tab-pane show active pb-5">
         <div class="col-12 col-lg-8 mx-auto">
-          <div id="deck-table-box" class="card bg-body border rounded-4 shadow-sm mb-4 overflow-hidden">
-            <div class="table-responsive">
-              <table class="table table-hover align-middle mb-0">
-                <thead class="align-middle">
-                  <tr>
-                    <th scope="col" class="col-md-5 bg-body-tertiary small fw-semibold text-uppercase text-body-secondary text-nowrap px-3 py-3">Decks</th>
-                    <th scope="col" class="d-none d-sm-table-cell col-md-3 bg-body-tertiary small fw-semibold text-uppercase text-body-secondary text-nowrap px-3 py-3">Status</th>
-                    <th scope="col" class="d-none d-sm-table-cell col-md-2 bg-body-tertiary small fw-semibold text-uppercase text-body-secondary text-nowrap px-3 py-3">End date</th>
-                    <th scope="col" class="col-md-2 bg-body-tertiary small fw-semibold text-uppercase text-body-secondary text-nowrap text-end px-3 py-3"></th>
-                  </tr>
-                </thead>
-                <tbody id="deck-table-rows"></tbody>
-              </table>
-            </div>
+          <div id="deck-table-box" class="card rounded-4 overflow-hidden">
+            <table class="table table-hover align-middle mb-0">
+              <tbody id="deck-table-rows"></tbody>
+            </table>
           </div>
         </div>
       </section>
 
       <section id="study-card-page" class="tab-pane">
         <div class="col-12 col-lg-8 mx-auto">
-          <div id="study-title-row" class="d-flex flex-wrap justify-content-between align-items-baseline gap-2 mb-3 mb-md-4">
-            <h2 id="current-deck-title" class="h3 fw-semibold text-break mb-0" tabindex="-1"></h2>
-            <div id="study-info-box" class="d-flex flex-wrap align-items-center gap-2">
-              <span id="study-count-text" class="small text-body-secondary" aria-live="polite" aria-atomic="true"></span>
+          <div id="study-title-row" class="d-flex flex-column gap-2 mb-4">
+            <h2 id="current-deck-title" class="h2 text-break mb-0" tabindex="-1"></h2>
+            <div id="study-info-box" class="d-flex flex-column gap-1">
+              <span id="study-count-text" class="text-body-secondary" aria-live="polite" aria-atomic="true"></span>
+              <span id="study-limit-text" class="text-body-secondary"></span>
             </div>
           </div>
 
-          <div id="study-card-area" class="d-flex flex-column gap-3 pb-5 mb-5">
-            <article id="card-front-box" class="card card-body bg-body border rounded-4 shadow-sm p-3 p-sm-4 p-md-5">
-              <p class="small fw-semibold text-uppercase text-body-secondary mb-2">Question</p>
-              <p id="card-front-text" class="fs-5 lh-base text-break mb-0 overflow-x-auto" style="white-space: pre-line;"></p>
+          <div id="study-card-area" class="d-flex flex-column gap-4 pb-5 mb-5">
+            <article id="card-front-box" class="card card-body rounded-4 p-4">
+              <p class="small fw-semibold text-uppercase text-body-secondary mb-3">Question</p>
+              <p id="card-front-text" class="fs-4 text-break mb-0 overflow-x-auto"></p>
             </article>
 
-            <div id="card-back-box" class="collapse card-back-group">
-              <article class="card card-body bg-body border rounded-4 shadow-sm p-3 p-sm-4 p-md-5">
-                <p class="small fw-semibold text-uppercase text-body-secondary mb-2">Answer</p>
-                <p id="card-back-text" class="fs-5 lh-base text-break mb-0 overflow-x-auto" style="white-space: pre-line;"></p>
+            <div id="card-back-box" class="collapse">
+              <article class="card card-body rounded-4 p-4">
+                <p class="small fw-semibold text-uppercase text-body-secondary mb-3">Answer</p>
+                <p id="card-back-text" class="fs-4 text-break mb-0 overflow-x-auto"></p>
               </article>
             </div>
+            <div class="py-5"></div>
           </div>
 
-          <div id="bottom-button-bar" class="fixed-bottom bg-body border-top shadow-lg py-3">
+          <div id="bottom-button-bar" class="fixed-bottom bg-body border-top py-4">
             <div class="container">
               <div class="col-12 col-lg-8 mx-auto">
-                <button type="button" id="show-back-button" class="btn btn-primary w-100 py-2 lh-lg fs-6 fw-semibold" data-bs-toggle="collapse" data-bs-target=".card-back-group" aria-expanded="false" aria-controls="card-back-box card-answer-buttons">Show answer</button>
-                <div id="card-answer-buttons" class="collapse card-back-group">
-                  <div class="row g-2 pt-2">
-                    <div class="col-6">
-                      <button type="button" id="fail-card-button" class="btn btn-danger w-100 py-2 lh-lg fs-6 fw-semibold"></button>
-                    </div>
-                    <div class="col-6">
-                      <button type="button" id="pass-card-button" class="btn btn-success w-100 py-2 lh-lg fs-6 fw-semibold"></button>
-                    </div>
+                <div id="card-answer-buttons">
+                  <div class="d-flex gap-3 pb-3">
+                    <button type="button" id="fail-card-button" class="btn btn-danger btn-lg flex-fill"></button>
+                    <button type="button" id="pass-card-button" class="btn btn-success btn-lg flex-fill"></button>
                   </div>
                 </div>
+                <button type="button" id="show-back-button" class="btn btn-primary btn-lg w-100" data-bs-toggle="collapse" data-bs-target="#card-back-box" aria-expanded="false" aria-controls="card-back-box">Show answer</button>
               </div>
             </div>
           </div>
@@ -122,31 +110,31 @@
 
     <div id="cloud-sync-modal" class="modal fade" tabindex="-1" aria-labelledby="cloud-sync-title" aria-hidden="true">
       <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content">
-          <div class="modal-header">
-            <h2 id="cloud-sync-title" class="modal-title fs-5">Sync</h2>
+        <div class="modal-content rounded-4">
+          <div class="modal-header p-4">
+            <h2 id="cloud-sync-title" class="modal-title fs-4">Sync</h2>
             <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
           </div>
-          <div class="modal-body">
-            <div id="sign-in-box" class="d-flex flex-column gap-3">
+          <div class="modal-body p-4">
+            <div id="sign-in-box" class="d-flex flex-column gap-4">
               <div>
                 <label for="user-email-input" class="form-label">Email</label>
-                <input type="email" id="user-email-input" class="form-control" autocomplete="email" />
+                <input type="email" id="user-email-input" class="form-control form-control-lg" autocomplete="email" />
               </div>
               <div>
                 <label for="user-secret-input" class="form-label">Password</label>
-                <input type="password" id="user-secret-input" class="form-control" autocomplete="current-password" />
+                <input type="password" id="user-secret-input" class="form-control form-control-lg" autocomplete="current-password" />
               </div>
-              <div class="d-flex gap-2">
-                <button type="button" id="sign-in-button" class="btn btn-primary flex-fill">Sign in</button>
-                <button type="button" id="sign-up-button" class="btn btn-outline-secondary flex-fill">Sign up</button>
+              <div class="d-flex gap-3">
+                <button type="button" id="sign-in-button" class="btn btn-primary btn-lg flex-fill">Sign in</button>
+                <button type="button" id="sign-up-button" class="btn btn-outline-secondary btn-lg flex-fill">Sign up</button>
               </div>
             </div>
-            <div id="cloud-sync-box" class="d-flex flex-column gap-3" hidden>
+            <div id="cloud-sync-box" class="d-flex flex-column gap-4" hidden>
               <p id="user-email-text" class="mb-0 text-break"></p>
-              <button type="button" id="sign-out-button" class="btn btn-outline-danger w-100">Sign out</button>
+              <button type="button" id="sign-out-button" class="btn btn-outline-danger btn-lg w-100">Sign out</button>
             </div>
-            <p id="sync-status-text" class="small text-body-secondary mt-3 mb-0" aria-live="polite"></p>
+            <p id="sync-status-text" class="text-body-secondary mt-3 mb-0" aria-live="polite"></p>
           </div>
         </div>
       </div>
@@ -154,22 +142,22 @@
 
     <div id="sync-clash-modal" class="modal fade" data-bs-backdrop="static" data-bs-keyboard="false" tabindex="-1" aria-labelledby="sync-clash-title" aria-hidden="true">
       <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content">
-          <div class="modal-header">
-            <h2 id="sync-clash-title" class="modal-title fs-5">Sync conflict</h2>
+        <div class="modal-content rounded-4">
+          <div class="modal-header p-4">
+            <h2 id="sync-clash-title" class="modal-title fs-4">Sync conflict</h2>
           </div>
-          <div class="modal-body d-flex flex-column gap-3">
+          <div class="modal-body p-4 d-flex flex-column gap-4">
             <p class="mb-0">Pick one version</p>
-            <div class="d-flex gap-2">
-              <button type="button" id="keep-local-button" class="btn btn-primary flex-fill">Keep local</button>
-              <button type="button" id="keep-cloud-button" class="btn btn-outline-secondary flex-fill">Keep cloud</button>
+            <div class="d-flex gap-3">
+              <button type="button" id="keep-local-button" class="btn btn-primary btn-lg flex-fill">Keep local</button>
+              <button type="button" id="keep-cloud-button" class="btn btn-outline-secondary btn-lg flex-fill">Keep cloud</button>
             </div>
           </div>
         </div>
       </div>
     </div>
 
-    <div class="toast-container position-fixed top-0 end-0 p-3">
+    <div class="toast-container position-fixed top-0 end-0 p-4">
       <div id="error-toast-box" class="toast align-items-center text-bg-danger border-0" role="alert" aria-live="assertive" aria-atomic="true">
         <div class="d-flex">
           <div id="error-toast-text" class="toast-body"></div>
@@ -180,24 +168,20 @@
 
     <template id="deck-row-copy">
       <tr>
-        <td class="text-break px-3 py-3" data-cell-name="deck-title-cell">
-          <div class="fw-semibold text-break" data-cell-name="deck-title-text"></div>
-          <div class="d-sm-none small text-body-secondary mt-1" data-cell-name="phone-status-text"></div>
-          <div class="d-sm-none small text-body-secondary" data-cell-name="phone-limit-text"></div>
+        <td class="p-4 text-break" data-cell-name="deck-title-cell">
+          <div class="fs-5 fw-semibold text-break" data-cell-name="deck-title-text"></div>
+          <div class="text-body-secondary mt-1" data-cell-name="phone-status-text"></div>
+          <div class="text-body-secondary" data-cell-name="phone-limit-text"></div>
         </td>
-        <td class="d-none d-sm-table-cell small text-body-secondary text-nowrap px-3 py-3" data-cell-name="deck-status-cell"></td>
-        <td class="d-none d-sm-table-cell small text-body-secondary text-nowrap px-3 py-3" data-cell-name="deck-limit-cell"></td>
-        <td class="text-nowrap text-end px-3 py-3">
-          <div class="d-flex flex-nowrap justify-content-end gap-2">
-            <button type="button" class="btn btn-primary px-3 py-2 lh-base fw-semibold" data-cell-name="open-deck-button">Study</button>
-          </div>
+        <td class="p-4 text-nowrap text-end">
+          <button type="button" class="btn btn-primary btn-lg" data-cell-name="open-deck-button">Study</button>
         </td>
       </tr>
     </template>
 
     <template id="empty-row-copy">
       <tr>
-        <td colspan="4" class="text-center text-body-secondary py-5 px-3 border-bottom-0">No decks yet</td>
+        <td colspan="2" class="text-center text-body-secondary p-5 border-bottom-0">No decks yet</td>
       </tr>
     </template>
 

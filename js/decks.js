@@ -20,16 +20,12 @@ function showDeckList() {
     let readyCardCount = splitCardLists.dueCardList.length + splitCardLists.newCardList.length;
     let deckStatusText = makeStatusText(loopDeckData, splitCardLists);
     let deckLimitText = makeLimitText(loopDeckData, currentTimeNow);
-    let mobileLimitText = makePhoneLimit(deckLimitText);
+    let limitLineText = deckLimitText === "None" ? "No end date" : "End date " + deckLimitText;
     let deckTableRow = deckRowCopy.content.firstElementChild.cloneNode(true);
     let openDeckButton = deckTableRow.querySelector("[data-cell-name=open-deck-button]");
-    let deckLimitMobile = deckTableRow.querySelector("[data-cell-name=phone-limit-text]");
     deckTableRow.querySelector("[data-cell-name=deck-title-text]").textContent = deckNameText;
     deckTableRow.querySelector("[data-cell-name=phone-status-text]").textContent = deckStatusText;
-    deckLimitMobile.hidden = mobileLimitText === "";
-    deckLimitMobile.textContent = mobileLimitText;
-    deckTableRow.querySelector("[data-cell-name=deck-status-cell]").textContent = deckStatusText;
-    deckTableRow.querySelector("[data-cell-name=deck-limit-cell]").textContent = deckLimitText;
+    deckTableRow.querySelector("[data-cell-name=phone-limit-text]").textContent = limitLineText;
     openDeckButton.setAttribute("aria-label", "Study " + deckNameText);
     openDeckButton.onclick = function() {
       startStudySession(loopDeckData);
