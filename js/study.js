@@ -32,6 +32,22 @@ function renderCardText(cardTextBox, cardRawText) {
   if (typeof renderMathInElement === "function") {
     renderMathInElement(cardTextBox, MATH_DRAW_RULES);
   }
+  let cardNodeList = Array.from(cardTextBox.childNodes);
+  for (let nodeIndexNumber = 0; nodeIndexNumber < cardNodeList.length; nodeIndexNumber++) {
+    let cardChildNode = cardNodeList[nodeIndexNumber];
+    if (cardChildNode.nodeType !== Node.TEXT_NODE || !cardChildNode.nodeValue.includes("\n")) {
+      continue;
+    }
+    let nodeLineList = cardChildNode.nodeValue.split("\n");
+    let linePartGroup = document.createDocumentFragment();
+    for (let lineIndexNumber = 0; lineIndexNumber < nodeLineList.length; lineIndexNumber++) {
+      if (lineIndexNumber > 0) {
+        linePartGroup.appendChild(document.createElement("br"));
+      }
+      linePartGroup.appendChild(document.createTextNode(nodeLineList[lineIndexNumber]));
+    }
+    cardTextBox.replaceChild(linePartGroup, cardChildNode);
+  }
 }
 
 function startStudySession(targetDeckData) {
